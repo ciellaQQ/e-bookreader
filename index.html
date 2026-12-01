@@ -1,0 +1,4836 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <title>플립북 (FlipBook) · E-Ink 화이트 이북리더기</title>
+
+  <!-- PDF.js (PDF 표지 추출 및 페이지 렌더링 · 오프라인 환경에서도 TXT/EPUB은 단독 작동) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    /* =====================================================================
+       1. 기본 리셋 및 테마 변수 (순백 화이트 E-Ink 기본 · 세피아 · OLED 다크)
+       ===================================================================== */
+    :root,
+    body[data-theme="eink"] {
+      --bg-color: #FFFFFF;
+      --stage-bg: #F2F2F2;
+      --text-color: #000000;
+      --muted-color: #525252;
+      --border-color: #CFCFCF;
+      --border-strong: #171717;
+      --surface-color: #F6F6F6;
+      --surface-active: #EAEAEA;
+      --overlay-bg: #FFFFFF;
+      --backdrop-bg: rgba(0, 0, 0, 0.34);
+      --accent-color: #000000;
+      --accent-text: #FFFFFF;
+      --progress-track: #D4D4D4;
+      --progress-fill: #171717;
+      --danger-color: #B91C1C;
+      --hl-yellow: #FEF08A;
+      --hl-gray: #D4D4D8;
+      --hl-mint: #BBF7D0;
+      --hl-pink: #FBCFE8;
+      --ul-color: #111111;
+    }
+
+    body[data-theme="sepia"] {
+      --bg-color: #F4ECD8;
+      --stage-bg: #E6DAC0;
+      --text-color: #3A2C1A;
+      --muted-color: #7D684E;
+      --border-color: #D5C7A8;
+      --border-strong: #5C4326;
+      --surface-color: #EBE0C6;
+      --surface-active: #E0D2B2;
+      --overlay-bg: #F4ECD8;
+      --backdrop-bg: rgba(34, 24, 12, 0.40);
+      --accent-color: #5C4326;
+      --accent-text: #F4ECD8;
+      --progress-track: #D5C7A8;
+      --progress-fill: #6E502E;
+      --danger-color: #B91C1C;
+      --hl-yellow: #FDE047;
+      --hl-gray: #D6CEBC;
+      --hl-mint: #A7F3D0;
+      --hl-pink: #F9A8D4;
+      --ul-color: #5C4326;
+    }
+
+    body[data-theme="oled"] {
+      --bg-color: #000000;
+      --stage-bg: #111111;
+      --text-color: #E8E8EB;
+      --muted-color: #8E8E93;
+      --border-color: #2C2C30;
+      --border-strong: #F4F4F5;
+      --surface-color: #141416;
+      --surface-active: #202024;
+      --overlay-bg: #0A0A0C;
+      --backdrop-bg: rgba(0, 0, 0, 0.68);
+      --accent-color: #F4F4F5;
+      --accent-text: #09090B;
+      --progress-track: #2C2C30;
+      --progress-fill: #D4D4D8;
+      --danger-color: #EF4444;
+      --hl-yellow: rgba(250, 204, 21, 0.35);
+      --hl-gray: rgba(161, 161, 170, 0.35);
+      --hl-mint: rgba(52, 211, 153, 0.32);
+      --hl-pink: rgba(244, 114, 182, 0.32);
+      --ul-color: #F4F4F5;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: none !important;
+    }
+
+    html,
+    body {
+      position: fixed;
+      inset: 0;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+      overscroll-behavior: none;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    .font-serif {
+      font-family: "RIDIBatang", "KoPubBatang", "Noto Serif KR", "Batang", "AppleMyungjo", Georgia, serif;
+    }
+
+    .font-sans {
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =====================================================================
+       2. 풀스크린 루트 스테이지 및 180° 회전 컨테이너
+       ===================================================================== */
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-color);
+      overflow: hidden;
+    }
+
+    #device-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-color);
+      overflow: hidden;
+    }
+
+    body.cover-preview-frame #stage {
+      background-color: var(--stage-bg);
+    }
+
+    body.cover-preview-frame #device-shell {
+      width: min(360px, 100%);
+      height: min(374px, 100%);
+      border-radius: 20px;
+      border: 1px solid var(--border-color);
+    }
+
+    #app-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      display: flex;
+      flex-direction: column;
+      transform: rotate(0deg);
+      transform-origin: center center;
+    }
+
+    #app-screen.rotated-180 {
+      transform: rotate(180deg);
+      transform-origin: center center;
+    }
+
+    /* =====================================================================
+       3. 메인 화면: 표지 서재 (#home-view)
+       ===================================================================== */
+    #home-view {
+      position: relative;
+      z-index: 15;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-color);
+      overflow: hidden;
+    }
+
+    .home-header {
+      padding: max(12px, env(safe-area-inset-top, 12px)) 16px 10px 16px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+      background-color: var(--bg-color);
+    }
+
+    .home-toolbar {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      background-color: var(--bg-color);
+    }
+
+    .shelf-search {
+      flex: 1;
+      min-width: 150px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-color);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .shelf-search:focus {
+      border-color: var(--border-strong);
+      background-color: var(--bg-color);
+    }
+
+    .filter-chips {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .chip-btn {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-color);
+      color: var(--text-color);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .chip-btn.is-active {
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border-color: var(--accent-color);
+    }
+
+    #home-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      padding: 14px 16px calc(28px + env(safe-area-inset-bottom, 0px)) 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 최근 읽은 책 이어읽기 배너 */
+    #continue-card {
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface-color);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    .continue-thumb {
+      width: 48px;
+      height: 68px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+      flex-shrink: 0;
+      background-color: var(--bg-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .continue-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* 표지 서재 그리드 */
+    #shelf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+      gap: 16px 12px;
+    }
+
+    @media (max-width: 400px) {
+      #shelf-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px 10px;
+      }
+    }
+
+    .book-tile {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      min-width: 0;
+    }
+
+    .book-cover-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-color);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .book-cover-frame::before {
+      content: "";
+      position: absolute;
+      left: 6px;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background-color: rgba(0, 0, 0, 0.14);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .book-cover-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .book-cover-typo {
+      width: 100%;
+      height: 100%;
+      padding: 14px 12px 12px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+    }
+
+    .cover-format-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      z-index: 4;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      letter-spacing: 0.02em;
+    }
+
+    .cover-notes-badge {
+      position: absolute;
+      left: 10px;
+      bottom: 6px;
+      z-index: 4;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      border: 1px solid var(--border-strong);
+    }
+
+    .book-tile-title {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.3;
+      margin: 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: keep-all;
+    }
+
+    .book-tile-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--muted-color);
+    }
+
+    .tile-progress-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 999px;
+      background-color: var(--progress-track);
+      overflow: hidden;
+    }
+
+    .tile-progress-fill {
+      height: 100%;
+      background-color: var(--progress-fill);
+    }
+
+    /* =====================================================================
+       4. 독서 뷰어 (#reader-view) — 상·하·좌·우 4방향 여백 + 우측 상단 귀퉁이 북마크
+       ===================================================================== */
+    #reader-view {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-color);
+      overflow: hidden;
+    }
+
+    /* 형광펜·밑줄 표기 모드 상단 안내 바 */
+    #annotate-banner {
+      flex-shrink: 0;
+      z-index: 26;
+      padding: max(8px, env(safe-area-inset-top, 8px)) 12px 8px 12px;
+      border-bottom: 2px solid var(--border-strong);
+      background-color: var(--surface-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    #reader-viewport {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      padding-top: var(--m-top, 18px);
+      padding-bottom: var(--m-bottom, 18px);
+      padding-left: var(--m-left, 20px);
+      padding-right: var(--m-right, 20px);
+      background-color: var(--bg-color);
+      touch-action: none;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      overflow: hidden;
+    }
+
+    /* 180° 회전 시 상·하·좌·우 여백 자동 반전 */
+    #app-screen.rotated-180 #reader-viewport {
+      padding-top: var(--m-bottom, 18px);
+      padding-bottom: var(--m-top, 18px);
+      padding-left: var(--m-right, 20px);
+      padding-right: var(--m-left, 20px);
+    }
+
+    /* 형광펜·밑줄 선택 모드(롱프레스 또는 HUD 버튼 진입)에서는 텍스트 선택 및 드래그 핸들 허용 */
+    #reader-viewport.is-annotating {
+      touch-action: pan-y;
+      cursor: text;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* 화면 제일 오른쪽 위 귀퉁이 북마크 터치 영역 (읽다가 귀퉁이 탭으로 즉시 북마크 토글) */
+    #corner-bookmark-zone {
+      position: absolute;
+      top: 0;
+      right: 0;
+      z-index: 25;
+      width: 58px;
+      height: 58px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-end;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 북마크 해제 상태: 귀퉁이에 아주 은은한 접힘 가이드만 표시 (E-Ink 방해 최소화) */
+    #corner-bookmark-zone::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 14px;
+      height: 14px;
+      border-bottom: 1px dashed var(--border-color);
+      border-left: 1px dashed var(--border-color);
+      opacity: 0.55;
+      pointer-events: none;
+    }
+
+    #corner-bookmark-zone.is-bookmarked::after {
+      display: none;
+    }
+
+    /* 북마크 리본: 화면 제일 오른쪽 끝에 딱 맞게 배치 */
+    #page-bookmark-ribbon {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 20px;
+      height: 30px;
+      background-color: var(--accent-color);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+      pointer-events: none;
+    }
+
+    /* 롱프레스 텍스트 선택 시 하단에 즉시 뜨는 빠른 형광펜 · 밑줄 · 코멘트 툴바 */
+    #selection-quick-bar {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      z-index: 36;
+      padding: 9px 10px;
+      border-radius: 12px;
+      border: 2px solid var(--border-strong);
+      background-color: var(--bg-color);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .quick-bar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .quick-swatch-btn {
+      flex: 1;
+      min-width: 48px;
+      padding: 7px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-color);
+      color: var(--text-color);
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .quick-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 99px;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    #page-clip {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #page-content,
+    #measure-box {
+      width: 100%;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      text-align: justify;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #page-content ::selection {
+      background-color: rgba(0, 0, 0, 0.22);
+    }
+
+    #measure-box {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      visibility: hidden;
+      pointer-events: none;
+      height: auto;
+    }
+
+    #page-content p,
+    #measure-box p {
+      margin: 0 0 0.62em 0;
+      text-indent: 0.45em;
+    }
+
+    #page-content p.cont,
+    #measure-box p.cont {
+      text-indent: 0;
+    }
+
+    #page-content p:last-child,
+    #measure-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    #page-content h2.chapter-title,
+    #measure-box h2.chapter-title {
+      font-weight: 700;
+      font-size: 1.1em;
+      line-height: 1.38;
+      margin: 0.42em 0 0.54em 0;
+      padding-bottom: 0.26em;
+      border-bottom: 1px solid var(--border-color);
+      text-align: left;
+    }
+
+    #page-content h2.chapter-title:first-child,
+    #measure-box h2.chapter-title:first-child {
+      margin-top: 0;
+    }
+
+    /* 형광펜 & 밑줄 스타일 (E-Ink 흑백 + 컬러 모두 선명하게 구분 · 원탭 편집 용이) */
+    .ann-span {
+      border-radius: 3px;
+      cursor: pointer;
+      padding: 2px 1px;
+    }
+
+    .ann-hl-yellow {
+      background-color: var(--hl-yellow);
+    }
+
+    .ann-hl-gray {
+      background-color: var(--hl-gray);
+      border-bottom: 1px solid #52525B;
+    }
+
+    .ann-hl-mint {
+      background-color: var(--hl-mint);
+    }
+
+    .ann-hl-pink {
+      background-color: var(--hl-pink);
+    }
+
+    .ann-ul-solid {
+      text-decoration: underline;
+      text-decoration-color: var(--ul-color);
+      text-decoration-thickness: 2px;
+      text-underline-offset: 3px;
+    }
+
+    .ann-ul-dashed {
+      text-decoration: underline;
+      text-decoration-style: dashed;
+      text-decoration-color: var(--ul-color);
+      text-decoration-thickness: 2px;
+      text-underline-offset: 3px;
+    }
+
+    .ann-note-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: baseline;
+      margin-left: 2px;
+      padding: 0 4px;
+      height: 1.15em;
+      font-size: 0.72em;
+      font-weight: 700;
+      line-height: 1;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: pointer;
+    }
+
+    /* =====================================================================
+       4-B. PDF 전용 스테이지 (캔버스 + 형광펜/밑줄 오버레이 + 투명 텍스트 레이어)
+       ===================================================================== */
+    #pdf-clip {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-color);
+    }
+
+    #pdf-page-wrap {
+      position: relative;
+      display: inline-block;
+      line-height: 0;
+      background-color: #FFFFFF;
+    }
+
+    #pdf-canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    #pdf-ann-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .pdf-ann-rect {
+      position: absolute;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .pdf-ann-rect.ann-hl-yellow { background-color: rgba(254, 240, 138, 0.52); }
+    .pdf-ann-rect.ann-hl-gray   { background-color: rgba(161, 161, 170, 0.36); border-bottom: 1px solid #3F3F46; }
+    .pdf-ann-rect.ann-hl-mint   { background-color: rgba(134, 239, 172, 0.48); }
+    .pdf-ann-rect.ann-hl-pink   { background-color: rgba(249, 168, 212, 0.48); }
+    .pdf-ann-rect.ann-ul-solid  { border-bottom: 2.5px solid #000000; }
+    .pdf-ann-rect.ann-ul-dashed { border-bottom: 2.5px dashed #000000; }
+
+    .pdf-note-pin {
+      position: absolute;
+      top: -14px;
+      right: -2px;
+      padding: 1px 4px;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.1;
+      border-radius: 4px;
+      border: 1px solid #000000;
+      background-color: #FFFFFF;
+      color: #000000;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    #pdf-text-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    #reader-viewport.is-annotating #pdf-text-layer {
+      pointer-events: auto;
+    }
+
+    #pdf-text-layer span {
+      position: absolute;
+      white-space: pre;
+      color: transparent;
+      transform-origin: 0% 0%;
+      cursor: text;
+    }
+
+    #pdf-text-layer span::selection {
+      background-color: rgba(0, 0, 0, 0.22);
+    }
+
+    /* =====================================================================
+       5. HUD 메뉴 오버레이
+       ===================================================================== */
+    .overlay-progress-track {
+      width: 100%;
+      height: 3px;
+      border-radius: 9999px;
+      overflow: hidden;
+      background-color: var(--progress-track);
+    }
+
+    #overlay-progress-bar {
+      height: 100%;
+      width: 0%;
+      background-color: var(--progress-fill);
+    }
+
+    #overlay-controls {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none !important;
+    }
+
+    #overlay-top-bar,
+    #overlay-bottom-bar {
+      opacity: 0;
+      pointer-events: none;
+      background-color: var(--overlay-bg);
+    }
+
+    #overlay-top-bar {
+      padding: max(9px, env(safe-area-inset-top, 9px)) 12px 9px 12px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    #overlay-bottom-bar {
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 14px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    #overlay-controls.is-open #overlay-top-bar,
+    #overlay-controls.is-open #overlay-bottom-bar {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .hud-btn {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      background-color: var(--surface-color);
+      border: 1px solid var(--border-color);
+      color: var(--text-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .hud-btn.is-active {
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border-color: var(--accent-color);
+    }
+
+    .hud-btn-primary {
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border: 1px solid var(--accent-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    input[type="range"].flip-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 9999px;
+      background-color: var(--progress-track);
+      outline: none;
+    }
+
+    input[type="range"].flip-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background-color: var(--accent-color);
+      border: 1px solid var(--bg-color);
+      cursor: pointer;
+    }
+
+    /* =====================================================================
+       6. 바텀 드로어 (설정 · 노트/북마크 · 백업) & 형광펜/코멘트 팝업 시트
+       ===================================================================== */
+    #drawer-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background-color: var(--backdrop-bg);
+    }
+
+    .bottom-drawer {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      max-height: 88%;
+      display: flex;
+      flex-direction: column;
+      border-top-left-radius: 16px;
+      border-top-right-radius: 16px;
+      border-top: 1px solid var(--border-strong);
+      background-color: var(--bg-color);
+      transform: translateY(100%);
+      overflow: hidden;
+    }
+
+    .bottom-drawer.open {
+      transform: translateY(0);
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-color);
+      flex-shrink: 0;
+    }
+
+    .drawer-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px)) 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .setting-card {
+      padding: 11px;
+      border-radius: 10px;
+      background-color: var(--surface-color);
+      border: 1px solid var(--border-color);
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+
+    .opt-pill {
+      padding: 9px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    .opt-pill.is-active {
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border-color: var(--accent-color);
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 6px;
+    }
+
+    .step-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-color);
+      font-weight: 700;
+      font-size: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .margin-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 5px;
+    }
+
+    .switch-btn {
+      position: relative;
+      width: 42px;
+      height: 24px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      background-color: var(--border-color);
+      display: flex;
+      align-items: center;
+      padding: 0 3px;
+    }
+
+    .switch-knob {
+      display: block;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background-color: #ffffff;
+    }
+
+    .flat-textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-size: 13px;
+      line-height: 1.45;
+      resize: vertical;
+      outline: none;
+    }
+
+    .flat-textarea:focus {
+      border-color: var(--border-strong);
+    }
+
+    .style-swatch-btn {
+      padding: 7px 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-color);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .style-swatch-btn.is-active {
+      border: 2px solid var(--border-strong);
+      background-color: var(--surface-active);
+    }
+
+    .swatch-preview {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 3px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-color);
+    }
+
+    /* 노트/북마크 목록 아이템 */
+    .note-card {
+      padding: 10px 11px;
+      border-radius: 10px;
+      background-color: var(--surface-color);
+      border: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .note-quote {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+      padding: 4px 8px;
+      border-left: 3px solid var(--border-strong);
+      background-color: var(--bg-color);
+      border-radius: 4px;
+    }
+
+    .note-comment-box {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-color);
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px dashed var(--border-color);
+      background-color: var(--bg-color);
+    }
+
+    /* 로딩 / 드롭 / 토스트 */
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 75;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 26px;
+      height: 26px;
+      border: 2px solid var(--border-color);
+      border-top-color: var(--accent-color);
+      border-radius: 9999px;
+      animation: spin 0.75s linear infinite;
+      margin-bottom: 12px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    #drop-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 70;
+      background-color: var(--bg-color);
+      border: 2px dashed var(--border-strong);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+    }
+
+    #toast {
+      position: absolute;
+      top: 50px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      max-width: 88%;
+      padding: 7px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 700;
+      background-color: var(--accent-color);
+      color: var(--accent-text);
+      border: 1px solid var(--border-strong);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body data-theme="eink">
+  <div id="stage">
+    <div id="device-shell">
+      <main id="app-screen">
+
+        <!-- ================================================================
+             [메인 화면] 표지 서재 (#home-view)
+             ================================================================ -->
+        <section id="home-view" aria-label="표지 서재 메인화면">
+          <header class="home-header">
+            <div style="display: flex; align-items: baseline; gap: 7px; min-width: 0;">
+              <h1 style="font-size: 18px; font-weight: 800; margin: 0; letter-spacing: -0.02em;">플립북 서재</h1>
+              <span id="home-book-count" style="font-size: 12px; font-weight: 700; color: var(--muted-color);">1권</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+              <button id="btn-home-upload" type="button" class="hud-btn-primary">+ 책 추가</button>
+              <button id="btn-home-backup" type="button" class="hud-btn">백업</button>
+              <button id="btn-home-settings" type="button" class="hud-btn">설정</button>
+            </div>
+          </header>
+
+          <div class="home-toolbar">
+            <input id="shelf-search-input" type="search" class="shelf-search" placeholder="책 제목 · 저자 검색..." />
+            <div class="filter-chips" role="group" aria-label="파일 형식 필터">
+              <button type="button" data-shelf-filter="ALL" class="chip-btn is-active">전체</button>
+              <button type="button" data-shelf-filter="EPUB" class="chip-btn">EPUB</button>
+              <button type="button" data-shelf-filter="PDF" class="chip-btn">PDF</button>
+              <button type="button" data-shelf-filter="TXT" class="chip-btn">TXT</button>
+            </div>
+          </div>
+
+          <div id="home-scroll">
+            <!-- 최근 읽던 책 이어읽기 배너 -->
+            <div id="continue-card" class="hidden">
+              <div id="continue-thumb" class="continue-thumb"></div>
+              <div style="flex: 1; min-width: 0;">
+                <p style="font-size: 11px; font-weight: 700; color: var(--muted-color); margin: 0 0 2px 0;">최근 읽던 책 이어읽기</p>
+                <p id="continue-title" style="font-size: 14px; font-weight: 800; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></p>
+                <p id="continue-meta" style="font-size: 12px; color: var(--muted-color); margin: 3px 0 0 0;"></p>
+              </div>
+              <button type="button" class="hud-btn-primary">이어읽기 ▶</button>
+            </div>
+
+            <!-- 표지 그리드 -->
+            <div id="shelf-grid"></div>
+
+            <!-- 모바일 파일 선택 호환 안내 -->
+            <div style="text-align: center; padding-top: 8px; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; align-items: center; gap: 6px;">
+              <p style="font-size: 11px; color: var(--muted-color); margin: 0;">EPUB · PDF · TXT 파일을 추가하거나 화면에 끌어다 놓아 서재에 보관하세요.</p>
+              <button id="btn-home-upload-any" type="button" style="font-size: 11px; color: var(--muted-color); text-decoration: underline; padding: 3px 6px;">
+                파일 목록에서 EPUB/PDF가 안 보이면 여기를 눌러 전체 파일 보기
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             [독서 화면] 뷰어 (#reader-view)
+             ================================================================ -->
+        <section id="reader-view" class="hidden" aria-label="전자책 독서 뷰어">
+          <!-- 형광펜·밑줄 표기 모드 상단 안내 바 -->
+          <div id="annotate-banner" class="hidden">
+            <span id="annotate-banner-hint" style="font-weight: 700; min-width: 0; flex: 1;">
+              ✎ 텍스트 선택 모드: 범위를 조절한 뒤 아래에서 형광펜·코멘트를 적용하세요
+            </span>
+            <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+              <button id="btn-pdf-page-note" type="button" class="hud-btn hidden">+ 페이지 메모</button>
+              <button id="btn-exit-annotate" type="button" class="hud-btn-primary">완료</button>
+            </div>
+          </div>
+
+          <div id="reader-viewport">
+            <!-- 화면 제일 오른쪽 위 귀퉁이 북마크 버튼 (읽다가 귀퉁이 탭으로 즉시 북마크 토글) -->
+            <button id="corner-bookmark-zone" type="button" aria-label="오른쪽 위 귀퉁이 북마크 토글" title="여기를 눌러 현재 페이지 북마크">
+              <div id="page-bookmark-ribbon" class="hidden" aria-hidden="true"></div>
+            </button>
+
+            <!-- TXT / EPUB 페이지 영역 -->
+            <div id="page-clip">
+              <article id="page-content" class="font-serif"></article>
+              <div id="measure-box" class="font-serif" aria-hidden="true"></div>
+            </div>
+
+            <!-- PDF 전용 캔버스 + 형광펜/밑줄 오버레이 + 투명 텍스트 레이어 -->
+            <div id="pdf-clip" class="hidden">
+              <div id="pdf-page-wrap">
+                <canvas id="pdf-canvas"></canvas>
+                <div id="pdf-ann-layer"></div>
+                <div id="pdf-text-layer"></div>
+              </div>
+            </div>
+
+            <!-- 롱프레스 텍스트 선택 시 하단에 즉시 나타나는 형광펜 · 밑줄 · 코멘트 바 -->
+            <div id="selection-quick-bar" class="hidden" role="toolbar" aria-label="빠른 형광펜 및 코멘트">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                <span id="quick-sel-preview" style="font-size: 12px; font-weight: 700; color: var(--muted-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;">
+                  선택한 텍스트에 형광펜·밑줄·코멘트 적용
+                </span>
+                <button id="btn-quick-sel-cancel" type="button" style="font-size: 12px; font-weight: 800; padding: 2px 6px; color: var(--muted-color);">✕ 취소</button>
+              </div>
+              <div class="quick-bar-row">
+                <button type="button" data-quick-style="hl-yellow" class="quick-swatch-btn">
+                  <span class="quick-dot" style="background-color: var(--hl-yellow);"></span>노랑
+                </button>
+                <button type="button" data-quick-style="hl-gray" class="quick-swatch-btn">
+                  <span class="quick-dot" style="background-color: var(--hl-gray);"></span>회색
+                </button>
+                <button type="button" data-quick-style="ul-solid" class="quick-swatch-btn">
+                  <span style="text-decoration: underline; text-decoration-thickness: 2px;">밑줄</span>
+                </button>
+                <button type="button" data-quick-style="ul-dashed" class="quick-swatch-btn">
+                  <span style="text-decoration: underline dashed; text-decoration-thickness: 2px;">점선</span>
+                </button>
+                <button id="btn-quick-sel-comment" type="button" class="hud-btn-primary" style="padding: 7px 10px; font-size: 12px;">
+                  💬 코멘트 · 스타일
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 중앙 탭 HUD 오버레이 -->
+          <div id="overlay-controls" aria-hidden="true">
+            <header id="overlay-top-bar">
+              <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
+                <button id="btn-back-home" type="button" class="hud-btn">← 서재</button>
+                <div style="min-width: 0; flex: 1;">
+                  <h2 id="overlay-book-title" style="font-size: 13px; font-weight: 800; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">제목</h2>
+                  <p id="overlay-book-meta" style="font-size: 11px; color: var(--muted-color); margin: 1px 0 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></p>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                <button id="btn-hud-annotate" type="button" class="hud-btn" title="형광펜 · 밑줄 표기 모드">✎ 형광펜</button>
+                <button id="btn-open-notes" type="button" class="hud-btn" title="북마크 · 형광펜 · 코멘트 모아보기">노트</button>
+                <button id="btn-open-settings" type="button" class="hud-btn">설정</button>
+                <button id="btn-hud-bookmark" type="button" class="hud-btn" title="현재 페이지 북마크">🔖</button>
+              </div>
+            </header>
+
+            <div id="overlay-bottom-bar">
+              <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
+                <span id="overlay-page-label" style="font-weight: 700; font-variant-numeric: tabular-nums;">1/1쪽</span>
+                <span id="overlay-pct-label" style="font-weight: 700; font-variant-numeric: tabular-nums;">0.0%</span>
+              </div>
+              <div class="overlay-progress-track">
+                <div id="overlay-progress-bar"></div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; margin: 9px 0;">
+                <button id="btn-prev-page" type="button" class="hud-btn">◀ 이전</button>
+                <input id="global-slider" type="range" min="0" max="1000" value="0" class="flip-slider" style="flex: 1;" aria-label="책 위치 이동" />
+                <button id="btn-next-page" type="button" class="hud-btn">다음 ▶</button>
+              </div>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                <div style="display: flex; align-items: center; gap: 5px;">
+                  <button id="btn-quick-rotate" type="button" class="hud-btn">180°</button>
+                  <button id="btn-quick-theme" type="button" class="hud-btn">테마</button>
+                  <button id="btn-pdf-fit" type="button" class="hud-btn hidden">화면맞춤</button>
+                </div>
+                <span id="overlay-note-summary" style="font-size: 11px; color: var(--muted-color); font-weight: 600;">북마크 0 · 표기 0</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 드로어 백드롭 -->
+        <div id="drawer-backdrop" class="hidden"></div>
+
+        <!-- ================================================================
+             드로어 1: 형광펜 · 밑줄 · 코멘트 편집 시트 (#ann-drawer)
+             ================================================================ -->
+        <aside id="ann-drawer" class="bottom-drawer" aria-label="형광펜 밑줄 코멘트">
+          <div class="drawer-header">
+            <h2 id="ann-drawer-title" style="font-size: 14px; font-weight: 800; margin: 0;">형광펜 · 밑줄 · 코멘트</h2>
+            <button id="btn-close-ann" type="button" style="font-size: 12px; font-weight: 700; color: var(--muted-color); padding: 4px 8px;">닫기</button>
+          </div>
+          <div class="drawer-body">
+            <p id="ann-quote-preview" class="note-quote" style="font-weight: 600; max-height: 76px; overflow-y: auto;"></p>
+
+            <div>
+              <p style="font-size: 11px; font-weight: 700; color: var(--muted-color); margin: 0 0 5px 0;">코멘트 / 독서 메모</p>
+              <textarea id="ann-comment-input" class="flat-textarea" rows="3" placeholder="이 문장에 대한 생각이나 메모를 남겨보세요..."></textarea>
+            </div>
+
+            <div>
+              <p style="font-size: 11px; font-weight: 700; color: var(--muted-color); margin: 0 0 6px 0;">표기 스타일 선택</p>
+              <div class="grid-3">
+                <button type="button" data-ann-style="hl-yellow" class="style-swatch-btn is-active">
+                  <span class="swatch-preview ann-hl-yellow">가나다</span>
+                  <span>노랑 형광펜</span>
+                </button>
+                <button type="button" data-ann-style="hl-gray" class="style-swatch-btn">
+                  <span class="swatch-preview ann-hl-gray">가나다</span>
+                  <span>회색 (E-Ink)</span>
+                </button>
+                <button type="button" data-ann-style="hl-mint" class="style-swatch-btn">
+                  <span class="swatch-preview ann-hl-mint">가나다</span>
+                  <span>민트 형광펜</span>
+                </button>
+                <button type="button" data-ann-style="hl-pink" class="style-swatch-btn">
+                  <span class="swatch-preview ann-hl-pink">가나다</span>
+                  <span>핑크 형광펜</span>
+                </button>
+                <button type="button" data-ann-style="ul-solid" class="style-swatch-btn">
+                  <span class="swatch-preview ann-ul-solid">가나다</span>
+                  <span>실선 밑줄</span>
+                </button>
+                <button type="button" data-ann-style="ul-dashed" class="style-swatch-btn">
+                  <span class="swatch-preview ann-ul-dashed">가나다</span>
+                  <span>점선 밑줄</span>
+                </button>
+              </div>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <button id="btn-save-ann" type="button" class="hud-btn-primary" style="flex: 1; padding: 10px; font-size: 13px;">저장</button>
+              <button id="btn-delete-ann" type="button" class="hud-btn hidden" style="padding: 10px 14px; font-size: 13px; color: var(--danger-color); border-color: var(--danger-color);">삭제</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- ================================================================
+             드로어 2: 북마크 · 형광펜/밑줄/코멘트 모아보기 (#notes-drawer)
+             ================================================================ -->
+        <aside id="notes-drawer" class="bottom-drawer" style="height: 82%;" aria-label="북마크 및 독서 노트">
+          <div class="drawer-header">
+            <h2 style="font-size: 14px; font-weight: 800; margin: 0;">북마크 · 형광펜 · 코멘트</h2>
+            <button id="btn-close-notes" type="button" style="font-size: 12px; font-weight: 700; color: var(--muted-color); padding: 4px 8px;">닫기</button>
+          </div>
+          <div style="padding: 9px 16px; border-bottom: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 7px; flex-shrink: 0;">
+            <div class="grid-2">
+              <button type="button" data-notes-tab="annotations" class="opt-pill is-active" style="padding: 7px;">형광펜 · 밑줄 · 코멘트</button>
+              <button type="button" data-notes-tab="bookmarks" class="opt-pill" style="padding: 7px;">북마크 목록</button>
+            </div>
+            <div id="notes-filter-row" class="grid-4">
+              <button type="button" data-ann-filter="all" class="chip-btn is-active" style="padding: 5px 2px; font-size: 11px;">전체</button>
+              <button type="button" data-ann-filter="commented" class="chip-btn" style="padding: 5px 2px; font-size: 11px;">코멘트만</button>
+              <button type="button" data-ann-filter="highlight" class="chip-btn" style="padding: 5px 2px; font-size: 11px;">형광펜</button>
+              <button type="button" data-ann-filter="underline" class="chip-btn" style="padding: 5px 2px; font-size: 11px;">밑줄</button>
+            </div>
+          </div>
+          <div id="notes-list-body" class="drawer-body"></div>
+        </aside>
+
+        <!-- ================================================================
+             드로어 3: 보기 · 상하좌우 여백 · 기기 설정 (#settings-drawer)
+             ================================================================ -->
+        <aside id="settings-drawer" class="bottom-drawer" aria-label="보기 및 여백 설정">
+          <div class="drawer-header">
+            <h2 style="font-size: 14px; font-weight: 800; margin: 0;">보기 · 여백 설정</h2>
+            <button id="btn-close-settings" type="button" style="font-size: 12px; font-weight: 700; color: var(--muted-color); padding: 4px 8px;">닫기</button>
+          </div>
+          <div class="drawer-body">
+            <!-- 화면 테마 -->
+            <div>
+              <p style="font-size: 11px; font-weight: 700; color: var(--muted-color); margin: 0 0 6px 0;">화면 테마</p>
+              <div class="grid-3">
+                <button type="button" data-theme-btn="eink" class="opt-pill theme-opt-btn">
+                  <span style="width: 14px; height: 14px; border-radius: 99px; background-color: #FFFFFF; border: 1px solid #000000;"></span>
+                  화이트 (E-Ink)
+                </button>
+                <button type="button" data-theme-btn="sepia" class="opt-pill theme-opt-btn">
+                  <span style="width: 14px; height: 14px; border-radius: 99px; background-color: #F4ECD8; border: 1px solid #7D684E;"></span>
+                  세피아
+                </button>
+                <button type="button" data-theme-btn="oled" class="opt-pill theme-opt-btn">
+                  <span style="width: 14px; height: 14px; border-radius: 99px; background-color: #000000; border: 1px solid #52525B;"></span>
+                  OLED 다크
+                </button>
+              </div>
+            </div>
+
+            <!-- 상·하·좌·우 4방향 여백 직접 조절 -->
+            <div class="setting-card" style="display: flex; flex-direction: column; gap: 9px;">
+              <div style="display: flex; align-items: center; justify-content: space-between;">
+                <span style="font-weight: 800;">상 · 하 · 좌 · 우 여백 조절</span>
+                <span style="font-size: 11px; color: var(--muted-color);">TXT · EPUB · PDF 공통</span>
+              </div>
+
+              <!-- 상단 여백 -->
+              <div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                  <span>상단 여백</span>
+                  <strong id="val-m-top" style="font-variant-numeric: tabular-nums;">18px</strong>
+                </div>
+                <div class="margin-slider-row">
+                  <button type="button" data-m-step="marginTop:-4" class="step-btn">−</button>
+                  <input id="slider-m-top" type="range" min="0" max="160" step="2" value="18" class="flip-slider" style="flex: 1;" />
+                  <button type="button" data-m-step="marginTop:4" class="step-btn">+</button>
+                </div>
+              </div>
+
+              <!-- 하단 여백 -->
+              <div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                  <span>하단 여백</span>
+                  <strong id="val-m-bottom" style="font-variant-numeric: tabular-nums;">18px</strong>
+                </div>
+                <div class="margin-slider-row">
+                  <button type="button" data-m-step="marginBottom:-4" class="step-btn">−</button>
+                  <input id="slider-m-bottom" type="range" min="0" max="200" step="2" value="18" class="flip-slider" style="flex: 1;" />
+                  <button type="button" data-m-step="marginBottom:4" class="step-btn">+</button>
+                </div>
+              </div>
+
+              <!-- 좌측 여백 -->
+              <div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                  <span>좌측 여백</span>
+                  <strong id="val-m-left" style="font-variant-numeric: tabular-nums;">20px</strong>
+                </div>
+                <div class="margin-slider-row">
+                  <button type="button" data-m-step="marginLeft:-2" class="step-btn">−</button>
+                  <input id="slider-m-left" type="range" min="0" max="96" step="2" value="20" class="flip-slider" style="flex: 1;" />
+                  <button type="button" data-m-step="marginLeft:2" class="step-btn">+</button>
+                </div>
+              </div>
+
+              <!-- 우측 여백 -->
+              <div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                  <span>우측 여백</span>
+                  <strong id="val-m-right" style="font-variant-numeric: tabular-nums;">20px</strong>
+                </div>
+                <div class="margin-slider-row">
+                  <button type="button" data-m-step="marginRight:-2" class="step-btn">−</button>
+                  <input id="slider-m-right" type="range" min="0" max="96" step="2" value="20" class="flip-slider" style="flex: 1;" />
+                  <button type="button" data-m-step="marginRight:2" class="step-btn">+</button>
+                </div>
+              </div>
+
+              <!-- 여백 빠른 프리셋 -->
+              <div class="grid-4" style="padding-top: 4px;">
+                <button type="button" data-margin-preset="tight" class="opt-pill" style="padding: 6px 2px; font-size: 11px;">좁게</button>
+                <button type="button" data-margin-preset="reader" class="opt-pill" style="padding: 6px 2px; font-size: 11px;">리더기 기본</button>
+                <button type="button" data-margin-preset="wide" class="opt-pill" style="padding: 6px 2px; font-size: 11px;">넓게</button>
+                <button type="button" data-margin-preset="flip" class="opt-pill" style="padding: 6px 2px; font-size: 11px;">플립 커버</button>
+              </div>
+            </div>
+
+            <!-- 글꼴 / 크기 / 줄간격 -->
+            <div class="setting-card" style="display: flex; flex-direction: column; gap: 9px;">
+              <div class="grid-2">
+                <button type="button" data-font-btn="serif" class="opt-pill font-opt-btn font-serif">바탕체 (명조)</button>
+                <button type="button" data-font-btn="sans" class="opt-pill font-opt-btn font-sans">고딕체 (산세리프)</button>
+              </div>
+              <div class="grid-2">
+                <div style="padding: 8px; border-radius: 8px; background-color: var(--bg-color); border: 1px solid var(--border-color);">
+                  <span style="font-size: 11px; color: var(--muted-color);">글자 크기</span>
+                  <div class="stepper-row">
+                    <button id="btn-font-dec" type="button" class="step-btn">−</button>
+                    <span id="val-font-size" style="font-weight: 700;">17px</span>
+                    <button id="btn-font-inc" type="button" class="step-btn">+</button>
+                  </div>
+                </div>
+                <div style="padding: 8px; border-radius: 8px; background-color: var(--bg-color); border: 1px solid var(--border-color);">
+                  <span style="font-size: 11px; color: var(--muted-color);">줄간격</span>
+                  <div class="stepper-row">
+                    <button id="btn-lh-dec" type="button" class="step-btn">−</button>
+                    <span id="val-line-height" style="font-weight: 700;">1.6</span>
+                    <button id="btn-lh-inc" type="button" class="step-btn">+</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 물리 버튼 / 볼륨키 / 터치 / 180° 회전 -->
+            <div class="setting-card" style="display: flex; flex-direction: column; gap: 9px;">
+              <div class="setting-row">
+                <div>
+                  <p style="font-weight: 700; margin: 0;">측면 물리키 · 볼륨키 페이지 넘김</p>
+                  <p style="font-size: 11px; color: var(--muted-color); margin: 2px 0 0 0;">180° 회전 시 물리키 위/아래 방향도 자동 반전</p>
+                </div>
+                <button id="toggle-volume-nav" type="button" role="switch" aria-checked="true" class="switch-btn">
+                  <span id="toggle-volume-knob" class="switch-knob"></span>
+                </button>
+              </div>
+              <div class="grid-2">
+                <button type="button" data-vol-dir="down-next" class="opt-pill vol-dir-btn" style="font-size: 11px;">위키 이전 / 아래키 다음</button>
+                <button type="button" data-vol-dir="up-next" class="opt-pill vol-dir-btn" style="font-size: 11px;">위키 다음 / 아래키 이전</button>
+              </div>
+
+              <div style="border-top: 1px solid var(--border-color); padding-top: 8px;">
+                <p style="font-size: 11px; font-weight: 700; margin: 0 0 6px 0;">터치 페이지 넘김</p>
+                <div class="grid-3">
+                  <button type="button" data-nav-btn="both" class="opt-pill nav-opt-btn">탭 + 스와이프</button>
+                  <button type="button" data-nav-btn="tap" class="opt-pill nav-opt-btn">좌우 탭만</button>
+                  <button type="button" data-nav-btn="swipe" class="opt-pill nav-opt-btn">스와이프만</button>
+                </div>
+              </div>
+
+              <div class="setting-row" style="border-top: 1px solid var(--border-color); padding-top: 8px;">
+                <div>
+                  <p style="font-weight: 700; margin: 0;">화면 180° 회전</p>
+                  <p style="font-size: 11px; color: var(--muted-color); margin: 2px 0 0 0;">여백 · 터치 · 물리키(볼륨/페이지) 방향 자동 반전</p>
+                </div>
+                <button id="toggle-rotate-180" type="button" role="switch" aria-checked="false" class="switch-btn">
+                  <span id="toggle-rotate-knob" class="switch-knob"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- TXT 한글 인코딩 -->
+            <div class="setting-card">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                <span style="font-weight: 700;">TXT 한글 인코딩</span>
+                <span id="encoding-badge" style="font-size: 11px; color: var(--muted-color);">자동</span>
+              </div>
+              <div class="grid-3">
+                <button type="button" data-enc-btn="auto" class="opt-pill enc-opt-btn">자동</button>
+                <button type="button" data-enc-btn="utf-8" class="opt-pill enc-opt-btn">UTF-8</button>
+                <button type="button" data-enc-btn="euc-kr" class="opt-pill enc-opt-btn">EUC-KR</button>
+              </div>
+            </div>
+
+            <div class="setting-card setting-row">
+              <div>
+                <p style="font-weight: 700; margin: 0;">백업 · 복원</p>
+                <p style="font-size: 11px; color: var(--muted-color); margin: 2px 0 0 0;">서재 · 형광펜 · 코멘트 · 북마크 · 설정 백업</p>
+              </div>
+              <button id="btn-settings-open-backup" type="button" class="hud-btn">열기</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- ================================================================
+             드로어 4: 백업 · 복원 (#backup-drawer)
+             ================================================================ -->
+        <aside id="backup-drawer" class="bottom-drawer" aria-label="백업 및 복원">
+          <div class="drawer-header">
+            <h2 style="font-size: 14px; font-weight: 800; margin: 0;">백업 · 복원</h2>
+            <button id="btn-close-backup" type="button" style="font-size: 12px; font-weight: 700; color: var(--muted-color); padding: 4px 8px;">닫기</button>
+          </div>
+          <div class="drawer-body">
+            <div class="setting-card">
+              <p style="font-weight: 700; margin: 0;">현재 저장된 데이터</p>
+              <p id="backup-summary-text" style="font-size: 12px; color: var(--muted-color); margin: 4px 0 0 0;"></p>
+            </div>
+
+            <div class="setting-card" style="display: flex; flex-direction: column; gap: 7px;">
+              <p style="font-weight: 700; margin: 0;">데이터 백업</p>
+              <button id="btn-backup-full" type="button" class="hud-btn-primary" style="width: 100%; padding: 10px;">
+                전체 백업 파일 저장 (.json)
+              </button>
+              <div class="grid-2">
+                <button id="btn-backup-light" type="button" class="opt-pill">노트·북마크·설정만 (.json)</button>
+                <button id="btn-backup-copy-code" type="button" class="opt-pill">백업 코드 복사</button>
+              </div>
+              <p style="font-size: 11px; color: var(--muted-color); margin: 0; line-height: 1.4;">
+                형광펜·밑줄·코멘트·북마크·독서 위치·4방향 여백 설정이 모두 포함됩니다. (용량이 큰 PDF 원본은 별도 보관 후 다시 추가하면 기록이 이어집니다.)
+              </p>
+            </div>
+
+            <div class="setting-card" style="display: flex; flex-direction: column; gap: 7px;">
+              <p style="font-weight: 700; margin: 0;">데이터 복원</p>
+              <button id="btn-restore-file" type="button" class="hud-btn-primary" style="width: 100%; padding: 10px;">
+                백업 파일로 복원 (.json)
+              </button>
+              <button id="btn-toggle-code-restore" type="button" class="hud-btn" style="width: 100%; padding: 9px;">
+                백업 코드 붙여넣기 복원
+              </button>
+              <div id="backup-code-panel" class="hidden" style="display: flex; flex-direction: column; gap: 6px;">
+                <textarea id="backup-code-input" class="flat-textarea" rows="3" placeholder="플립북 백업 코드(JSON)를 붙여넣으세요..."></textarea>
+                <button id="btn-apply-code-restore" type="button" class="hud-btn-primary" style="width: 100%; padding: 9px;">코드로 복원</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 로딩 · 드롭 · 토스트 -->
+        <div id="loading-overlay" class="hidden">
+          <div class="spinner"></div>
+          <p id="loading-title" style="font-size: 14px; font-weight: 800; margin: 0;">불러오는 중...</p>
+          <p id="loading-sub" style="font-size: 12px; color: var(--muted-color); margin: 5px 0 0 0;">잠시만 기다려 주세요</p>
+        </div>
+
+        <div id="drop-overlay" class="hidden">
+          <p style="font-size: 16px; font-weight: 800; margin: 0;">EPUB · PDF · TXT 파일을 여기에 놓으세요</p>
+          <p style="font-size: 12px; color: var(--muted-color); margin: 6px 0 0 0;">표지가 자동 추출되어 서재에 추가됩니다</p>
+        </div>
+
+        <div id="toast"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 파일 입력 -->
+  <input id="file-input" type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain" class="hidden" />
+  <input id="file-input-any" type="file" accept="*/*" class="hidden" />
+  <input id="backup-file-input" type="file" accept=".json,application/json,*/*" class="hidden" />
+
+  <script>
+    /**
+     * =====================================================================
+     * 플립북 (FlipBook) v6.2
+     * - 순백 화이트 표지서재 · EPUB/PDF/TXT
+     * - 제일 오른쪽 귀퉁이 원탭 북마크
+     * - 본문 꾹 누르기(롱프레스) 텍스트 선택 & 즉시 형광펜/밑줄/코멘트
+     * - 칠해진 형광펜·밑줄 한 번만 탭해도 즉시 코멘트·스타일 편집
+     * - 180° 회전 시 물리키(볼륨/페이지키) 방향 자동 반전
+     * =====================================================================
+     */
+    (function () {
+      'use strict';
+
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const STORAGE_KEYS = {
+        SETTINGS: 'flipbook_v6_settings',
+        PROGRESS: 'flipbook_v6_progress',
+        ANNOTATIONS: 'flipbook_v6_annotations',
+        BOOKMARKS: 'flipbook_v6_bookmarks',
+        LAST_BOOK: 'flipbook_v6_last_book'
+      };
+
+      const IDB_NAME = 'FlipBookDB_v6';
+      const IDB_VERSION = 1;
+      const STORE_BOOKS = 'books';
+      const STORE_META = 'meta';
+      const CHUNK_TARGET_SIZE = 8000;
+      const SAMPLE_BOOK_ID = 'builtin-flipbook-sample-v6';
+
+      const SAMPLE_FULL_TEXT = [
+        '【주머니 속 작은 서재】',
+        '',
+        '손바닥만 한 E-Ink 화면을 펼치면 하루의 소음이 잠시 잦아든다. 종이처럼 순백한 바탕 위로 검정 활자가 또렷이 떠오르는 순간, 지하철이 어두운 터널을 지나는 짧은 3분도 조용한 독서실이 된다.',
+        '거창한 책상이나 무거운 양장본이 없어도 괜찮다. 마음에 오래 남는 문장을 만나면 화면을 꾹 눌러 텍스트를 선택한 뒤 형광펜이나 밑줄로 표시하고, 그 순간 떠오른 생각까지 코멘트로 남겨 두면 책은 나만의 기록장이 된다.',
+        '',
+        '【플립북 빠른 조작 안내】',
+        '',
+        '첫째, 책을 읽다가 화면 제일 오른쪽 위 귀퉁이를 가볍게 누르면 메뉴를 열지 않고도 현재 페이지가 바로 북마크된다.',
+        '둘째, 읽다가 마음에 드는 문장을 꾹 누르면(롱프레스) 텍스트가 자동 선택되며 하단에 형광펜·밑줄·코멘트 바가 나타난다. 선택 핸들을 드래그해 원하는 글자 범위만 조절한 뒤 바로 적용할 수 있다.',
+        '셋째, 이미 칠해진 형광펜이나 밑줄을 한 번만 가볍게 누르면 코멘트 편집 창이 바로 열려 언제든 메모를 추가·수정하거나 색상을 바꿀 수 있으며, 화면 180° 회전 시에는 측면 물리 버튼(볼륨/페이지키) 방향도 돌아간 방향에 맞춰 자동 반전된다.',
+        '넷째, 설정에서 상·하·좌·우 4방향 여백을 각각 자유롭게 조절할 수 있어 오닉스 북스 페이지 같은 E-Ink 리더기부터 스마트폰까지 눈이 가장 편한 비율로 맞출 수 있다.',
+        '',
+        '【밤 기차의 창가에서】',
+        '',
+        '늦은 밤 기차 창밖으로 스쳐 가는 불빛들은 마치 누군가 천천히 넘기는 책의 쪽번호 같다. 작은 마을의 가로등이 하나둘 멀어질 때마다 오늘 겪었던 크고 작은 걱정들도 어둠 속으로 조용히 접혀 들어간다.',
+        '문장은 소리 없이 눈동자에 닿지만, 밑줄을 그어 둔 한 줄은 계절이 바뀐 뒤에도 오래도록 마음을 데워 준다. 빠르게 흘러가는 하루 속에서 잠시 속도를 늦추고 싶을 때, 이 하얀 페이지가 편안한 쉼표가 되어 주기를 바란다.'
+      ].join('\n');
+
+      const SAMPLE_BOOK_META = {
+        id: SAMPLE_BOOK_ID,
+        title: '주머니 속 작은 서재',
+        author: '플립북 사용 안내',
+        format: 'TXT',
+        builtin: true,
+        coverDataUrl: '',
+        encodingMode: 'auto',
+        detectedEncoding: 'utf-8',
+        totalChars: SAMPLE_FULL_TEXT.length,
+        totalPages: 0,
+        addedAt: 0
+      };
+
+      const defaultSettings = {
+        theme: 'eink',
+        fontFamily: 'serif',
+        fontSize: 17,
+        lineHeight: 1.6,
+        marginTop: 18,
+        marginBottom: 18,
+        marginLeft: 20,
+        marginRight: 20,
+        rotate180: false,
+        volumeKeyNav: true,
+        volumeKeyDir: 'down-next', // 'down-next': 위키 이전 / 아래키 다음
+        pageTurnMode: 'both',
+        pdfFitMode: 'contain'
+      };
+
+      const state = {
+        view: 'home',
+        shelfFilter: 'ALL',
+        shelfQuery: '',
+        settings: { ...defaultSettings },
+        library: [],
+        progress: {},
+        annotations: {},
+        bookmarks: {},
+        lastBookId: '',
+
+        // 현재 열람 중인 책 상태
+        activeBookId: null,
+        activeMeta: null,
+        activeFormat: 'TXT',
+        fullText: '',
+        rawBuffer: null,
+        chunks: [],
+        currentChunkIndex: 0,
+        currentChunkPages: [],
+        currentPageInChunk: 0,
+        charOffset: 0,
+
+        // PDF 상태
+        pdfDoc: null,
+        pdfPageNum: 1,
+        pdfTotalPages: 1,
+        pdfRenderTask: null,
+        pdfViewportDims: { width: 1, height: 1 },
+
+        // UI 상태
+        overlayOpen: false,
+        annotateMode: false,
+        activeDrawer: null,
+        drawerOpenedAt: 0,
+        notesTab: 'annotations',
+        annFilter: 'all',
+        pendingDeleteBookId: null,
+
+        // 형광펜/밑줄/코멘트 편집 및 롱프레스 선택 상태
+        annDraft: null,
+        quickSelectionDraft: null
+      };
+
+      /* -------------------------------------------------------------------
+         DOM 참조
+         ------------------------------------------------------------------- */
+      const dom = {
+        body: document.body,
+        stage: document.getElementById('stage'),
+        appScreen: document.getElementById('app-screen'),
+
+        homeView: document.getElementById('home-view'),
+        homeBookCount: document.getElementById('home-book-count'),
+        btnHomeUpload: document.getElementById('btn-home-upload'),
+        btnHomeUploadAny: document.getElementById('btn-home-upload-any'),
+        btnHomeBackup: document.getElementById('btn-home-backup'),
+        btnHomeSettings: document.getElementById('btn-home-settings'),
+        shelfSearchInput: document.getElementById('shelf-search-input'),
+        continueCard: document.getElementById('continue-card'),
+        continueThumb: document.getElementById('continue-thumb'),
+        continueTitle: document.getElementById('continue-title'),
+        continueMeta: document.getElementById('continue-meta'),
+        shelfGrid: document.getElementById('shelf-grid'),
+
+        readerView: document.getElementById('reader-view'),
+        annotateBanner: document.getElementById('annotate-banner'),
+        annotateBannerHint: document.getElementById('annotate-banner-hint'),
+        btnPdfPageNote: document.getElementById('btn-pdf-page-note'),
+        btnExitAnnotate: document.getElementById('btn-exit-annotate'),
+        readerViewport: document.getElementById('reader-viewport'),
+        cornerBookmarkZone: document.getElementById('corner-bookmark-zone'),
+        pageBookmarkRibbon: document.getElementById('page-bookmark-ribbon'),
+        pageClip: document.getElementById('page-clip'),
+        pageContent: document.getElementById('page-content'),
+        measureBox: document.getElementById('measure-box'),
+
+        selectionQuickBar: document.getElementById('selection-quick-bar'),
+        quickSelPreview: document.getElementById('quick-sel-preview'),
+        btnQuickSelCancel: document.getElementById('btn-quick-sel-cancel'),
+        btnQuickSelComment: document.getElementById('btn-quick-sel-comment'),
+
+        pdfClip: document.getElementById('pdf-clip'),
+        pdfPageWrap: document.getElementById('pdf-page-wrap'),
+        pdfCanvas: document.getElementById('pdf-canvas'),
+        pdfAnnLayer: document.getElementById('pdf-ann-layer'),
+        pdfTextLayer: document.getElementById('pdf-text-layer'),
+
+        overlayControls: document.getElementById('overlay-controls'),
+        btnBackHome: document.getElementById('btn-back-home'),
+        overlayBookTitle: document.getElementById('overlay-book-title'),
+        overlayBookMeta: document.getElementById('overlay-book-meta'),
+        btnHudAnnotate: document.getElementById('btn-hud-annotate'),
+        btnHudBookmark: document.getElementById('btn-hud-bookmark'),
+        btnOpenNotes: document.getElementById('btn-open-notes'),
+        btnOpenSettings: document.getElementById('btn-open-settings'),
+        overlayPageLabel: document.getElementById('overlay-page-label'),
+        overlayPctLabel: document.getElementById('overlay-pct-label'),
+        overlayProgressBar: document.getElementById('overlay-progress-bar'),
+        globalSlider: document.getElementById('global-slider'),
+        btnPrevPage: document.getElementById('btn-prev-page'),
+        btnNextPage: document.getElementById('btn-next-page'),
+        btnQuickRotate: document.getElementById('btn-quick-rotate'),
+        btnQuickTheme: document.getElementById('btn-quick-theme'),
+        btnPdfFit: document.getElementById('btn-pdf-fit'),
+        overlayNoteSummary: document.getElementById('overlay-note-summary'),
+
+        drawerBackdrop: document.getElementById('drawer-backdrop'),
+        annDrawer: document.getElementById('ann-drawer'),
+        annDrawerTitle: document.getElementById('ann-drawer-title'),
+        annQuotePreview: document.getElementById('ann-quote-preview'),
+        annCommentInput: document.getElementById('ann-comment-input'),
+        btnCloseAnn: document.getElementById('btn-close-ann'),
+        btnSaveAnn: document.getElementById('btn-save-ann'),
+        btnDeleteAnn: document.getElementById('btn-delete-ann'),
+
+        notesDrawer: document.getElementById('notes-drawer'),
+        btnCloseNotes: document.getElementById('btn-close-notes'),
+        notesFilterRow: document.getElementById('notes-filter-row'),
+        notesListBody: document.getElementById('notes-list-body'),
+
+        settingsDrawer: document.getElementById('settings-drawer'),
+        btnCloseSettings: document.getElementById('btn-close-settings'),
+        valMTop: document.getElementById('val-m-top'),
+        valMBottom: document.getElementById('val-m-bottom'),
+        valMLeft: document.getElementById('val-m-left'),
+        valMRight: document.getElementById('val-m-right'),
+        sliderMTop: document.getElementById('slider-m-top'),
+        sliderMBottom: document.getElementById('slider-m-bottom'),
+        sliderMLeft: document.getElementById('slider-m-left'),
+        sliderMRight: document.getElementById('slider-m-right'),
+        valFontSize: document.getElementById('val-font-size'),
+        valLineHeight: document.getElementById('val-line-height'),
+        btnFontDec: document.getElementById('btn-font-dec'),
+        btnFontInc: document.getElementById('btn-font-inc'),
+        btnLhDec: document.getElementById('btn-lh-dec'),
+        btnLhInc: document.getElementById('btn-lh-inc'),
+        toggleVolumeNav: document.getElementById('toggle-volume-nav'),
+        toggleVolumeKnob: document.getElementById('toggle-volume-knob'),
+        toggleRotate180: document.getElementById('toggle-rotate-180'),
+        toggleRotateKnob: document.getElementById('toggle-rotate-knob'),
+        encodingBadge: document.getElementById('encoding-badge'),
+        btnSettingsOpenBackup: document.getElementById('btn-settings-open-backup'),
+
+        backupDrawer: document.getElementById('backup-drawer'),
+        btnCloseBackup: document.getElementById('btn-close-backup'),
+        backupSummaryText: document.getElementById('backup-summary-text'),
+        btnBackupFull: document.getElementById('btn-backup-full'),
+        btnBackupLight: document.getElementById('btn-backup-light'),
+        btnBackupCopyCode: document.getElementById('btn-backup-copy-code'),
+        btnRestoreFile: document.getElementById('btn-restore-file'),
+        btnToggleCodeRestore: document.getElementById('btn-toggle-code-restore'),
+        backupCodePanel: document.getElementById('backup-code-panel'),
+        backupCodeInput: document.getElementById('backup-code-input'),
+        btnApplyCodeRestore: document.getElementById('btn-apply-code-restore'),
+
+        fileInput: document.getElementById('file-input'),
+        fileInputAny: document.getElementById('file-input-any'),
+        backupFileInput: document.getElementById('backup-file-input'),
+        loadingOverlay: document.getElementById('loading-overlay'),
+        loadingTitle: document.getElementById('loading-title'),
+        loadingSub: document.getElementById('loading-sub'),
+        dropOverlay: document.getElementById('drop-overlay'),
+        toast: document.getElementById('toast')
+      };
+
+      /* -------------------------------------------------------------------
+         유틸리티
+         ------------------------------------------------------------------- */
+      function yieldToUI(ms = 16) {
+        return new Promise(r => setTimeout(r, ms));
+      }
+
+      function showLoading(title = '불러오는 중...', sub = '잠시만 기다려 주세요') {
+        dom.loadingTitle.textContent = title;
+        dom.loadingSub.textContent = sub;
+        dom.loadingOverlay.classList.remove('hidden');
+      }
+
+      function updateLoadingSub(sub) {
+        dom.loadingSub.textContent = sub;
+      }
+
+      function hideLoading() {
+        dom.loadingOverlay.classList.add('hidden');
+      }
+
+      let toastTimer = null;
+      function showToast(msg, ms = 1800) {
+        dom.toast.textContent = msg;
+        dom.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => dom.toast.classList.remove('show'), ms);
+      }
+
+      function resolveZipPath(basePath, relativePath) {
+        const cleanRel = decodeURIComponent(relativePath.split('#')[0]);
+        if (cleanRel.startsWith('/')) return cleanRel.slice(1);
+        const baseParts = basePath.split('/');
+        baseParts.pop();
+        for (const part of cleanRel.split('/')) {
+          if (!part || part === '.') continue;
+          if (part === '..') baseParts.pop();
+          else baseParts.push(part);
+        }
+        return baseParts.join('/');
+      }
+
+      function styleLabel(style) {
+        const map = {
+          'hl-yellow': '노랑 형광펜',
+          'hl-gray': '회색 형광펜',
+          'hl-mint': '민트 형광펜',
+          'hl-pink': '핑크 형광펜',
+          'ul-solid': '실선 밑줄',
+          'ul-dashed': '점선 밑줄'
+        };
+        return map[style] || '형광펜';
+      }
+
+      /* -------------------------------------------------------------------
+         IndexedDB & localStorage 저장소
+         ------------------------------------------------------------------- */
+      let dbPromise = null;
+      function openDB() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          let done = false;
+          const finish = (v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } };
+          const t = setTimeout(() => finish(null), 600);
+          try {
+            if (!window.indexedDB) { finish(null); return; }
+            const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_BOOKS)) db.createObjectStore(STORE_BOOKS, { keyPath: 'id' });
+              if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'key' });
+            };
+            req.onsuccess = () => finish(req.result);
+            req.onerror = () => finish(null);
+            req.onblocked = () => finish(null);
+          } catch (_) {
+            finish(null);
+          }
+        });
+        return dbPromise;
+      }
+
+      async function idbPutBook(record) {
+        const db = await openDB();
+        if (!db) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_BOOKS, 'readwrite');
+            tx.objectStore(STORE_BOOKS).put(record);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (_) { resolve(false); }
+        });
+      }
+
+      async function idbGetBook(id) {
+        const db = await openDB();
+        if (!db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_BOOKS, 'readonly');
+            const req = tx.objectStore(STORE_BOOKS).get(id);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch (_) { resolve(null); }
+        });
+      }
+
+      async function idbDeleteBook(id) {
+        const db = await openDB();
+        if (!db) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_BOOKS, 'readwrite');
+            tx.objectStore(STORE_BOOKS).delete(id);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (_) { resolve(false); }
+        });
+      }
+
+      async function idbGetAllBookMeta() {
+        const db = await openDB();
+        if (!db) return [];
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_BOOKS, 'readonly');
+            const req = tx.objectStore(STORE_BOOKS).getAll();
+            req.onsuccess = () => {
+              const list = (req.result || []).map(b => ({
+                id: b.id,
+                title: b.title || '제목 없음',
+                author: b.author || '',
+                format: b.format || 'TXT',
+                coverDataUrl: b.coverDataUrl || '',
+                encodingMode: b.encodingMode || 'auto',
+                detectedEncoding: b.detectedEncoding || 'utf-8',
+                totalChars: b.totalChars || (b.fullText ? b.fullText.length : 0),
+                totalPages: b.totalPages || 0,
+                addedAt: b.addedAt || 0
+              }));
+              list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+              resolve(list);
+            };
+            req.onerror = () => resolve([]);
+          } catch (_) { resolve([]); }
+        });
+      }
+
+      async function idbGetAllFullBooks() {
+        const db = await openDB();
+        if (!db) return [];
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_BOOKS, 'readonly');
+            const req = tx.objectStore(STORE_BOOKS).getAll();
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+          } catch (_) { resolve([]); }
+        });
+      }
+
+      function saveSettings() {
+        try { localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(state.settings)); } catch (_) {}
+      }
+
+      function saveProgress() {
+        if (!state.activeBookId) return;
+        const prog = state.activeFormat === 'PDF'
+          ? { pageNum: state.pdfPageNum, totalPages: state.pdfTotalPages, updatedAt: Date.now() }
+          : { charOffset: state.charOffset, totalChars: Math.max(1, state.fullText.length), updatedAt: Date.now() };
+        state.progress[state.activeBookId] = prog;
+        state.lastBookId = state.activeBookId;
+        try {
+          localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify(state.progress));
+          localStorage.setItem(STORAGE_KEYS.LAST_BOOK, state.lastBookId);
+        } catch (_) {}
+      }
+
+      function saveAnnotations() {
+        try { localStorage.setItem(STORAGE_KEYS.ANNOTATIONS, JSON.stringify(state.annotations)); } catch (_) {}
+      }
+
+      function saveBookmarks() {
+        try { localStorage.setItem(STORAGE_KEYS.BOOKMARKS, JSON.stringify(state.bookmarks)); } catch (_) {}
+      }
+
+      function getBookAnnotations(bookId) {
+        if (!bookId) return [];
+        if (!Array.isArray(state.annotations[bookId])) state.annotations[bookId] = [];
+        return state.annotations[bookId];
+      }
+
+      function getBookBookmarks(bookId) {
+        if (!bookId) return [];
+        if (!Array.isArray(state.bookmarks[bookId])) state.bookmarks[bookId] = [];
+        return state.bookmarks[bookId];
+      }
+
+      /* -------------------------------------------------------------------
+         TXT 디코더 · 순수 JS EPUB 파서 (표지 추출 + DRM 감지) · PDF 표지 추출
+         ------------------------------------------------------------------- */
+      function normalizeTextFast(raw) {
+        return raw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n{3,}/g, '\n\n');
+      }
+
+      function decodeTxtBuffer(buffer, mode = 'auto') {
+        const bytes = new Uint8Array(buffer);
+        let detected = 'utf-8';
+        let text = '';
+        if (mode === 'auto') {
+          if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+            text = new TextDecoder('utf-16le').decode(buffer);
+            detected = 'utf-16le';
+          } else if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+            text = new TextDecoder('utf-16be').decode(buffer);
+            detected = 'utf-16be';
+          } else {
+            try {
+              text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+              detected = 'utf-8';
+            } catch (_) {
+              try {
+                text = new TextDecoder('euc-kr').decode(buffer);
+                detected = 'euc-kr';
+              } catch (_) {
+                text = new TextDecoder('utf-8').decode(buffer);
+              }
+            }
+          }
+        } else {
+          try { text = new TextDecoder(mode).decode(buffer); detected = mode; }
+          catch (_) { text = new TextDecoder('utf-8').decode(buffer); }
+        }
+        return { text: normalizeTextFast(text), detected };
+      }
+
+      function parseZipCentralDirectory(arrayBuffer) {
+        const view = new DataView(arrayBuffer);
+        const len = arrayBuffer.byteLength;
+        const minSearch = Math.max(0, len - 65557);
+        let eocdOffset = -1;
+        for (let i = len - 22; i >= minSearch; i--) {
+          if (view.getUint32(i, true) === 0x06054b50) { eocdOffset = i; break; }
+        }
+        if (eocdOffset === -1) throw new Error('올바른 EPUB(ZIP) 파일 구조가 아닙니다.');
+
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        const cdOffset = view.getUint32(eocdOffset + 16, true);
+        const nameDecoder = new TextDecoder('utf-8');
+        const entries = new Map();
+        let ptr = cdOffset;
+
+        for (let i = 0; i < totalEntries; i++) {
+          if (ptr + 46 > len || view.getUint32(ptr, true) !== 0x02014b50) break;
+          const compressionMethod = view.getUint16(ptr + 10, true);
+          const compressedSize = view.getUint32(ptr + 20, true);
+          const fileNameLen = view.getUint16(ptr + 28, true);
+          const extraLen = view.getUint16(ptr + 30, true);
+          const commentLen = view.getUint16(ptr + 32, true);
+          const localHeaderOffset = view.getUint32(ptr + 42, true);
+          const fileName = nameDecoder.decode(new Uint8Array(arrayBuffer, ptr + 46, fileNameLen));
+          entries.set(fileName, { fileName, compressionMethod, compressedSize, localHeaderOffset });
+          ptr += 46 + fileNameLen + extraLen + commentLen;
+        }
+        return entries;
+      }
+
+      function findZipEntry(entries, path) {
+        if (!path) return null;
+        const normalized = path.replace(/^\.\//, '').replace(/^\/+/, '');
+        if (entries.has(normalized)) return entries.get(normalized);
+        try {
+          const dec = decodeURIComponent(normalized);
+          if (entries.has(dec)) return entries.get(dec);
+        } catch (_) {}
+        const lower = normalized.toLowerCase();
+        for (const [k, v] of entries.entries()) {
+          if (k.toLowerCase() === lower) return v;
+        }
+        return null;
+      }
+
+      async function extractZipEntryBytes(arrayBuffer, entry) {
+        const view = new DataView(arrayBuffer);
+        const lh = entry.localHeaderOffset;
+        if (lh + 30 > arrayBuffer.byteLength || view.getUint32(lh, true) !== 0x04034b50) {
+          throw new Error('EPUB 항목 손상: ' + entry.fileName);
+        }
+        const localNameLen = view.getUint16(lh + 26, true);
+        const localExtraLen = view.getUint16(lh + 28, true);
+        const dataStart = lh + 30 + localNameLen + localExtraLen;
+        const compressedSlice = new Uint8Array(arrayBuffer, dataStart, entry.compressedSize);
+
+        if (entry.compressionMethod === 0) return compressedSlice;
+        if (entry.compressionMethod === 8) {
+          if (typeof DecompressionStream === 'undefined') {
+            throw new Error('현재 브라우저가 내장 압축 해제를 지원하지 않습니다.');
+          }
+          const ds = new DecompressionStream('deflate-raw');
+          const outBuf = await new Response(new Blob([compressedSlice]).stream().pipeThrough(ds)).arrayBuffer();
+          return new Uint8Array(outBuf);
+        }
+        throw new Error('지원하지 않는 ZIP 압축 방식입니다.');
+      }
+
+      async function extractZipEntryText(arrayBuffer, entry) {
+        const rawBytes = await extractZipEntryBytes(arrayBuffer, entry);
+        return new TextDecoder('utf-8').decode(rawBytes);
+      }
+
+      function compressCoverBlobToDataUrl(blob) {
+        return new Promise((resolve) => {
+          try {
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 280;
+              const maxH = 420;
+              const ratio = Math.min(maxW / (img.width || maxW), maxH / (img.height || maxH), 1);
+              const w = Math.max(1, Math.round((img.width || maxW) * ratio));
+              const h = Math.max(1, Math.round((img.height || maxH) * ratio));
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              URL.revokeObjectURL(url);
+              resolve(canvas.toDataURL('image/jpeg', 0.82));
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+            img.src = url;
+          } catch (_) {
+            resolve('');
+          }
+        });
+      }
+
+      async function parseEpubOffline(arrayBuffer, fallbackName) {
+        const entries = parseZipCentralDirectory(arrayBuffer);
+
+        if (findZipEntry(entries, 'META-INF/rights.xml')) {
+          throw new Error('DRM(보안)이 적용된 EPUB입니다. DRM 없는 일반 EPUB·PDF·TXT만 지원합니다.');
+        }
+        const encEntry = findZipEntry(entries, 'META-INF/encryption.xml');
+        if (encEntry) {
+          try {
+            const encXml = await extractZipEntryText(arrayBuffer, encEntry);
+            if (/<EncryptedData[\s>]/i.test(encXml) && /\.(xhtml|html|htm|xml|opf)/i.test(encXml)) {
+              throw new Error('DRM(보안)이 적용된 EPUB입니다. DRM 없는 일반 EPUB·PDF·TXT만 지원합니다.');
+            }
+          } catch (drmErr) {
+            if (drmErr && drmErr.message && drmErr.message.includes('DRM')) throw drmErr;
+          }
+        }
+
+        const containerEntry = findZipEntry(entries, 'META-INF/container.xml');
+        if (!containerEntry) throw new Error('EPUB container.xml을 찾을 수 없습니다.');
+
+        const parser = new DOMParser();
+        const containerDoc = parser.parseFromString(await extractZipEntryText(arrayBuffer, containerEntry), 'application/xml');
+        const rootfileEl = containerDoc.querySelector('rootfile');
+        const opfPath = rootfileEl ? rootfileEl.getAttribute('full-path') : null;
+        if (!opfPath) throw new Error('EPUB OPF 경로를 찾을 수 없습니다.');
+
+        const opfEntry = findZipEntry(entries, opfPath);
+        if (!opfEntry) throw new Error('EPUB OPF 파일을 열 수 없습니다.');
+
+        const opfDoc = parser.parseFromString(await extractZipEntryText(arrayBuffer, opfEntry), 'application/xml');
+        const titleNode = opfDoc.querySelector('metadata title, dc\\:title, title');
+        const authorNode = opfDoc.querySelector('metadata creator, dc\\:creator, creator');
+        const bookTitle = (titleNode && titleNode.textContent.trim()) || fallbackName.replace(/\.epub$/i, '');
+        const bookAuthor = (authorNode && authorNode.textContent.trim()) || 'EPUB 전자책';
+
+        const manifestMap = new Map();
+        const manifestItems = Array.from(opfDoc.querySelectorAll('manifest item'));
+        manifestItems.forEach(item => {
+          const id = item.getAttribute('id');
+          const href = item.getAttribute('href');
+          if (id && href) manifestMap.set(id, { href, mediaType: item.getAttribute('media-type') || '', properties: item.getAttribute('properties') || '' });
+        });
+
+        let coverDataUrl = '';
+        try {
+          let coverHref = '';
+          let coverMime = 'image/jpeg';
+          const coverMeta = opfDoc.querySelector('metadata meta[name="cover"]');
+          if (coverMeta) {
+            const coverId = coverMeta.getAttribute('content');
+            const m = coverId && manifestMap.get(coverId);
+            if (m && m.mediaType.startsWith('image/')) {
+              coverHref = m.href;
+              coverMime = m.mediaType;
+            }
+          }
+          if (!coverHref) {
+            for (const m of manifestMap.values()) {
+              if (m.properties.includes('cover-image') && m.mediaType.startsWith('image/')) {
+                coverHref = m.href;
+                coverMime = m.mediaType;
+                break;
+              }
+            }
+          }
+          if (!coverHref) {
+            for (const [id, m] of manifestMap.entries()) {
+              if (m.mediaType.startsWith('image/') && /cover/i.test(id + ' ' + m.href)) {
+                coverHref = m.href;
+                coverMime = m.mediaType;
+                break;
+              }
+            }
+          }
+          if (coverHref) {
+            const coverPath = resolveZipPath(opfPath, coverHref);
+            const coverEntry = findZipEntry(entries, coverPath);
+            if (coverEntry) {
+              const imgBytes = await extractZipEntryBytes(arrayBuffer, coverEntry);
+              coverDataUrl = await compressCoverBlobToDataUrl(new Blob([imgBytes], { type: coverMime }));
+            }
+          }
+        } catch (_) {}
+
+        const spineItems = Array.from(opfDoc.querySelectorAll('spine itemref'));
+        const textParts = [];
+
+        for (let i = 0; i < spineItems.length; i++) {
+          if (i > 0 && i % 12 === 0) {
+            updateLoadingSub(`EPUB 챕터 파싱 중... (${i}/${spineItems.length})`);
+            await yieldToUI(8);
+          }
+          const m = manifestMap.get(spineItems[i].getAttribute('idref'));
+          if (!m || !m.href) continue;
+          const zipEntry = findZipEntry(entries, resolveZipPath(opfPath, m.href));
+          if (!zipEntry) continue;
+
+          const xhtmlStr = await extractZipEntryText(arrayBuffer, zipEntry);
+          const htmlDoc = parser.parseFromString(xhtmlStr, 'text/html');
+          htmlDoc.querySelectorAll('script, style, svg, nav, noscript').forEach(el => el.remove());
+          const body = htmlDoc.body;
+          if (!body) continue;
+
+          const headingEl = body.querySelector('h1, h2, h3');
+          let chapterTitle = '';
+          if (headingEl) {
+            const cand = headingEl.textContent.replace(/\s+/g, ' ').trim();
+            if (cand.length > 0 && cand.length <= 64) {
+              chapterTitle = cand;
+              textParts.push(`【${chapterTitle}】\n`);
+            }
+          }
+
+          const blocks = body.querySelectorAll('p, h1, h2, h3, h4, blockquote, li');
+          if (blocks.length > 0) {
+            blocks.forEach(el => {
+              if (el.closest('blockquote') && el.tagName !== 'BLOCKQUOTE') return;
+              const txt = el.textContent.replace(/\s+/g, ' ').trim();
+              if (!txt || txt === chapterTitle) return;
+              textParts.push(txt);
+            });
+          } else {
+            (body.textContent || '').split(/\n+/).forEach(line => {
+              const txt = line.replace(/\s+/g, ' ').trim();
+              if (txt && txt !== chapterTitle) textParts.push(txt);
+            });
+          }
+          textParts.push('');
+        }
+
+        const fullText = normalizeTextFast(textParts.join('\n'));
+        if (!fullText.trim()) throw new Error('EPUB에서 읽을 수 있는 본문을 찾지 못했습니다.');
+        return { title: bookTitle, author: bookAuthor, fullText, coverDataUrl };
+      }
+
+      async function loadPdfDocumentSafe(arrayBuffer) {
+        if (!window.pdfjsLib) {
+          throw new Error('PDF 엔진을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+        }
+        const copy1 = new Uint8Array(arrayBuffer.slice(0));
+        try {
+          return await window.pdfjsLib.getDocument({ data: copy1 }).promise;
+        } catch (_) {
+          const copy2 = new Uint8Array(arrayBuffer.slice(0));
+          return await window.pdfjsLib.getDocument({ data: copy2, disableWorker: true }).promise;
+        }
+      }
+
+      async function extractPdfMetaAndCover(arrayBuffer, fallbackName) {
+        const pdfDoc = await loadPdfDocumentSafe(arrayBuffer);
+        const totalPages = pdfDoc.numPages || 1;
+        let title = fallbackName.replace(/\.pdf$/i, '');
+        let author = 'PDF 문서';
+        try {
+          const meta = await pdfDoc.getMetadata();
+          if (meta && meta.info) {
+            if (meta.info.Title && String(meta.info.Title).trim()) title = String(meta.info.Title).trim();
+            if (meta.info.Author && String(meta.info.Author).trim()) author = String(meta.info.Author).trim();
+          }
+        } catch (_) {}
+
+        let coverDataUrl = '';
+        try {
+          const page1 = await pdfDoc.getPage(1);
+          const vp1 = page1.getViewport({ scale: 1 });
+          const scale = Math.min(280 / vp1.width, 420 / vp1.height, 1.4);
+          const vp = page1.getViewport({ scale });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(vp.width));
+          canvas.height = Math.max(1, Math.round(vp.height));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page1.render({ canvasContext: ctx, viewport: vp }).promise;
+          coverDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        } catch (_) {}
+
+        try { pdfDoc.destroy(); } catch (_) {}
+        return { title, author, totalPages, coverDataUrl };
+      }
+
+      /* -------------------------------------------------------------------
+         표지 서재 메인화면 렌더링 (#home-view)
+         ------------------------------------------------------------------- */
+      function getAllBooksForShelf() {
+        return [...state.library, SAMPLE_BOOK_META];
+      }
+
+      function computeBookProgressInfo(book) {
+        const prog = state.progress[book.id];
+        if (book.format === 'PDF') {
+          const total = Math.max(1, book.totalPages || (prog && prog.totalPages) || 1);
+          const cur = Math.min(total, Math.max(1, (prog && prog.pageNum) || 1));
+          const pct = prog ? Math.min(100, Math.round((cur / total) * 100)) : 0;
+          return { pct, label: prog ? `${cur}/${total}쪽 (${pct}%)` : `${total}쪽` };
+        }
+        const totalChars = Math.max(1, book.totalChars || (prog && prog.totalChars) || 1);
+        const offset = (prog && typeof prog.charOffset === 'number') ? prog.charOffset : 0;
+        const pct = Math.min(100, Math.max(0, Math.round((offset / totalChars) * 100)));
+        return { pct, label: pct > 0 ? `${pct}% 읽음` : '새 책' };
+      }
+
+      function buildCoverElement(book, compact = false) {
+        if (book.coverDataUrl) {
+          const img = document.createElement('img');
+          img.src = book.coverDataUrl;
+          img.alt = book.title;
+          img.className = 'book-cover-img';
+          return img;
+        }
+        const wrap = document.createElement('div');
+        wrap.className = 'book-cover-typo';
+        if (compact) wrap.style.padding = '6px';
+
+        const top = document.createElement('div');
+        const bar = document.createElement('div');
+        bar.style.width = compact ? '14px' : '24px';
+        bar.style.height = '2px';
+        bar.style.backgroundColor = 'var(--border-strong)';
+        bar.style.marginBottom = compact ? '4px' : '8px';
+
+        const t = document.createElement('p');
+        t.className = 'font-serif';
+        t.style.margin = '0';
+        t.style.fontWeight = '800';
+        t.style.fontSize = compact ? '9px' : '14px';
+        t.style.lineHeight = '1.32';
+        t.style.wordBreak = 'keep-all';
+        t.style.display = '-webkit-box';
+        t.style.webkitLineClamp = compact ? '3' : '4';
+        t.style.webkitBoxOrient = 'vertical';
+        t.style.overflow = 'hidden';
+        t.textContent = book.title;
+
+        top.appendChild(bar);
+        top.appendChild(t);
+        wrap.appendChild(top);
+
+        if (!compact) {
+          const a = document.createElement('p');
+          a.style.margin = '0';
+          a.style.fontSize = '11px';
+          a.style.color = 'var(--muted-color)';
+          a.style.whiteSpace = 'nowrap';
+          a.style.overflow = 'hidden';
+          a.style.textOverflow = 'ellipsis';
+          a.textContent = book.author || book.format;
+          wrap.appendChild(a);
+        }
+        return wrap;
+      }
+
+      function renderHomeShelf() {
+        const allBooks = getAllBooksForShelf();
+        dom.homeBookCount.textContent = `${allBooks.length}권`;
+
+        const recentBook = allBooks.find(b => b.id === state.lastBookId);
+        if (recentBook && state.progress[recentBook.id]) {
+          const info = computeBookProgressInfo(recentBook);
+          dom.continueThumb.innerHTML = '';
+          dom.continueThumb.appendChild(buildCoverElement(recentBook, true));
+          dom.continueTitle.textContent = recentBook.title;
+          dom.continueMeta.textContent = `${recentBook.format} · ${info.label}`;
+          dom.continueCard.classList.remove('hidden');
+          dom.continueCard.onclick = () => openBookFromShelf(recentBook.id);
+        } else {
+          dom.continueCard.classList.add('hidden');
+        }
+
+        const q = (state.shelfQuery || '').trim().toLowerCase();
+        const filtered = allBooks.filter(b => {
+          if (state.shelfFilter !== 'ALL' && b.format !== state.shelfFilter) return false;
+          if (!q) return true;
+          return (b.title || '').toLowerCase().includes(q) || (b.author || '').toLowerCase().includes(q);
+        });
+
+        dom.shelfGrid.innerHTML = '';
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.gridColumn = '1 / -1';
+          empty.style.textAlign = 'center';
+          empty.style.padding = '36px 12px';
+          empty.style.color = 'var(--muted-color)';
+          empty.style.fontSize = '13px';
+          empty.textContent = '조건에 맞는 책이 없습니다.';
+          dom.shelfGrid.appendChild(empty);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        filtered.forEach(book => {
+          const tile = document.createElement('div');
+          tile.className = 'book-tile';
+
+          const coverFrame = document.createElement('div');
+          coverFrame.className = 'book-cover-frame';
+          coverFrame.appendChild(buildCoverElement(book, false));
+
+          const fmtBadge = document.createElement('span');
+          fmtBadge.className = 'cover-format-badge';
+          fmtBadge.textContent = book.format;
+          coverFrame.appendChild(fmtBadge);
+
+          const bmCount = getBookBookmarks(book.id).length;
+          const annCount = getBookAnnotations(book.id).length;
+          if (bmCount > 0 || annCount > 0) {
+            const noteBadge = document.createElement('span');
+            noteBadge.className = 'cover-notes-badge';
+            const parts = [];
+            if (bmCount > 0) parts.push(`🔖${bmCount}`);
+            if (annCount > 0) parts.push(`✎${annCount}`);
+            noteBadge.textContent = parts.join(' ');
+            coverFrame.appendChild(noteBadge);
+          }
+
+          const titleEl = document.createElement('p');
+          titleEl.className = 'book-tile-title';
+          titleEl.textContent = book.title;
+
+          const progInfo = computeBookProgressInfo(book);
+          const track = document.createElement('div');
+          track.className = 'tile-progress-track';
+          const fill = document.createElement('div');
+          fill.className = 'tile-progress-fill';
+          fill.style.width = `${progInfo.pct}%`;
+          track.appendChild(fill);
+
+          const metaRow = document.createElement('div');
+          metaRow.className = 'book-tile-meta';
+          const leftSpan = document.createElement('span');
+          leftSpan.style.whiteSpace = 'nowrap';
+          leftSpan.style.overflow = 'hidden';
+          leftSpan.style.textOverflow = 'ellipsis';
+          leftSpan.textContent = progInfo.label;
+          metaRow.appendChild(leftSpan);
+
+          if (!book.builtin) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.style.fontSize = '11px';
+            delBtn.style.fontWeight = '700';
+            delBtn.style.padding = '2px 5px';
+            delBtn.style.borderRadius = '5px';
+            delBtn.style.flexShrink = '0';
+            if (state.pendingDeleteBookId === book.id) {
+              delBtn.textContent = '삭제확인';
+              delBtn.style.backgroundColor = 'var(--danger-color)';
+              delBtn.style.color = '#FFFFFF';
+            } else {
+              delBtn.textContent = '삭제';
+              delBtn.style.color = 'var(--muted-color)';
+            }
+            delBtn.addEventListener('click', async (e) => {
+              e.stopPropagation();
+              if (state.pendingDeleteBookId !== book.id) {
+                state.pendingDeleteBookId = book.id;
+                renderHomeShelf();
+                return;
+              }
+              state.pendingDeleteBookId = null;
+              await idbDeleteBook(book.id);
+              state.library = state.library.filter(x => x.id !== book.id);
+              delete state.progress[book.id];
+              delete state.annotations[book.id];
+              delete state.bookmarks[book.id];
+              if (state.lastBookId === book.id) state.lastBookId = '';
+              try {
+                localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify(state.progress));
+                localStorage.setItem(STORAGE_KEYS.LAST_BOOK, state.lastBookId);
+              } catch (_) {}
+              saveAnnotations();
+              saveBookmarks();
+              renderHomeShelf();
+              showToast('서재에서 삭제했습니다');
+            });
+            metaRow.appendChild(delBtn);
+          }
+
+          tile.appendChild(coverFrame);
+          tile.appendChild(titleEl);
+          tile.appendChild(track);
+          tile.appendChild(metaRow);
+
+          tile.addEventListener('click', () => {
+            state.pendingDeleteBookId = null;
+            openBookFromShelf(book.id);
+          });
+
+          frag.appendChild(tile);
+        });
+
+        dom.shelfGrid.appendChild(frag);
+      }
+
+      function showHomeView() {
+        setAnnotateMode(false);
+        setOverlayVisible(false);
+        closeDrawers();
+        if (state.pdfDoc) {
+          try { state.pdfDoc.destroy(); } catch (_) {}
+          state.pdfDoc = null;
+        }
+        state.view = 'home';
+        dom.readerView.classList.add('hidden');
+        dom.homeView.classList.remove('hidden');
+        renderHomeShelf();
+      }
+
+      async function openBookFromShelf(bookId) {
+        if (bookId === SAMPLE_BOOK_ID) {
+          enterReaderWithTextBook({
+            ...SAMPLE_BOOK_META,
+            fullText: SAMPLE_FULL_TEXT,
+            rawBuffer: null
+          });
+          return;
+        }
+
+        showLoading('책 여는 중...', '문서를 불러오고 있습니다');
+        await yieldToUI(16);
+        try {
+          const rec = await idbGetBook(bookId);
+          if (!rec) {
+            showToast('저장된 책 데이터를 찾을 수 없습니다', 2000);
+            return;
+          }
+          if (rec.format === 'PDF') {
+            await enterReaderWithPdfBook(rec);
+          } else {
+            enterReaderWithTextBook(rec);
+          }
+        } catch (err) {
+          console.error(err);
+          showToast(err && err.message ? err.message : '책을 열지 못했습니다', 2400);
+        } finally {
+          hideLoading();
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         TXT / EPUB 가상 청크 페이지네이션 (글자 오프셋 100% 정확 일치)
+         ------------------------------------------------------------------- */
+      function buildChunkIndex(text) {
+        const chunks = [];
+        const total = text.length;
+        if (total === 0) return [{ index: 0, start: 0, end: 0 }];
+        let pos = 0;
+        while (pos < total) {
+          let end = Math.min(pos + CHUNK_TARGET_SIZE, total);
+          if (end < total) {
+            const floor = Math.max(pos + 2500, end - 1400);
+            let brk = text.lastIndexOf('\n', end);
+            if (brk >= floor) end = brk + 1;
+            else {
+              brk = text.lastIndexOf(' ', end);
+              if (brk >= floor) end = brk + 1;
+            }
+          }
+          chunks.push({ index: chunks.length, start: pos, end });
+          pos = end;
+        }
+        return chunks;
+      }
+
+      function findChunkIndexForOffset(offset) {
+        const chunks = state.chunks;
+        if (chunks.length <= 1) return 0;
+        const clamped = Math.max(0, Math.min(offset, state.fullText.length));
+        let lo = 0, hi = chunks.length - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >>> 1;
+          const c = chunks[mid];
+          if (clamped < c.start) hi = mid - 1;
+          else if (clamped >= c.end && mid < chunks.length - 1) lo = mid + 1;
+          else return mid;
+        }
+        return Math.max(0, Math.min(lo, chunks.length - 1));
+      }
+
+      function isHeadingLine(trimmed) {
+        if (trimmed.length > 56) return false;
+        return /^(【.+】|제\s*\d+\s*[장화편절부].*|\d+\s*[장화편]\..*|Chapter\s+\d+.*|CHAPTER\s+\d+.*|#\s+.+|(서문|프롤로그|에필로그|목차))$/.test(trimmed);
+      }
+
+      function buildChunkBlocks(chunkStart, chunkEnd) {
+        const text = state.fullText;
+        const blocks = [];
+        let cursor = chunkStart;
+
+        while (cursor < chunkEnd) {
+          let nlIdx = text.indexOf('\n', cursor);
+          if (nlIdx === -1 || nlIdx >= chunkEnd) nlIdx = chunkEnd;
+          const nextCursor = nlIdx < chunkEnd ? nlIdx + 1 : chunkEnd;
+          const rawSlice = text.slice(cursor, nlIdx);
+          const trimmedStart = rawSlice.trimStart();
+          const leadSpaces = rawSlice.length - trimmedStart.length;
+          const trimmed = trimmedStart.trimEnd();
+
+          if (trimmed.length > 0) {
+            const exactStart = cursor + leadSpaces;
+            blocks.push({
+              start: exactStart,
+              end: exactStart + trimmed.length,
+              text: trimmed,
+              isHeading: isHeadingLine(trimmed),
+              isContinuation: false
+            });
+          }
+          cursor = nextCursor;
+        }
+
+        if (blocks.length === 0) {
+          blocks.push({ start: chunkStart, end: chunkStart, text: ' ', isHeading: false, isContinuation: false });
+        }
+        return blocks;
+      }
+
+      function createPlainBlockElement(block) {
+        const el = document.createElement(block.isHeading ? 'h2' : 'p');
+        if (block.isHeading) el.className = 'chapter-title';
+        else if (block.isContinuation) el.className = 'cont';
+        el.textContent = block.text;
+        return el;
+      }
+
+      function paginateChunk(chunkIndex) {
+        const chunk = state.chunks[chunkIndex] || { index: 0, start: 0, end: 0 };
+        const clipW = dom.pageClip.clientWidth || 320;
+        const clipH = dom.pageClip.clientHeight || 260;
+        const maxH = Math.max(40, clipH - 2);
+
+        dom.measureBox.style.width = `${clipW}px`;
+        dom.measureBox.innerHTML = '';
+
+        const queue = buildChunkBlocks(chunk.start, chunk.end);
+        const pages = [];
+        let curBlocks = [];
+
+        function flushPage() {
+          if (curBlocks.length === 0) return;
+          pages.push({
+            start: curBlocks[0].start,
+            end: curBlocks[curBlocks.length - 1].end,
+            blocks: curBlocks
+          });
+          curBlocks = [];
+          dom.measureBox.innerHTML = '';
+        }
+
+        function findFittingSplit(block) {
+          const text = block.text;
+          let lo = 1, hi = text.length, best = 0;
+          const probe = document.createElement(block.isHeading ? 'h2' : 'p');
+          if (block.isHeading) probe.className = 'chapter-title';
+          else if (block.isContinuation) probe.className = 'cont';
+          dom.measureBox.appendChild(probe);
+
+          while (lo <= hi) {
+            const mid = (lo + hi) >>> 1;
+            probe.textContent = text.slice(0, mid);
+            if (dom.measureBox.scrollHeight <= maxH) {
+              best = mid;
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+          dom.measureBox.removeChild(probe);
+
+          if (best > 12 && best < text.length) {
+            const spaceBack = text.lastIndexOf(' ', best);
+            if (spaceBack >= Math.floor(best * 0.72)) best = spaceBack + 1;
+          }
+          return best;
+        }
+
+        let guard = 0;
+        while (queue.length > 0 && guard < 2400) {
+          guard++;
+          const block = queue.shift();
+          const el = createPlainBlockElement(block);
+          dom.measureBox.appendChild(el);
+
+          if (dom.measureBox.scrollHeight <= maxH) {
+            curBlocks.push(block);
+            continue;
+          }
+          dom.measureBox.removeChild(el);
+
+          if (block.isHeading) {
+            if (curBlocks.length > 0) { flushPage(); queue.unshift(block); }
+            else { curBlocks.push(block); flushPage(); }
+            continue;
+          }
+
+          const fitLen = findFittingSplit(block);
+          if (fitLen <= 0) {
+            if (curBlocks.length > 0) {
+              flushPage();
+              queue.unshift(block);
+            } else {
+              const forced = Math.min(block.text.length, 1);
+              curBlocks.push({
+                start: block.start,
+                end: block.start + forced,
+                text: block.text.slice(0, forced),
+                isHeading: false,
+                isContinuation: block.isContinuation
+              });
+              flushPage();
+              const restRaw = block.text.slice(forced);
+              const restTrim = restRaw.trimStart();
+              const restLead = restRaw.length - restTrim.length;
+              if (restTrim.length > 0) {
+                queue.unshift({
+                  start: block.start + forced + restLead,
+                  end: block.start + forced + restLead + restTrim.length,
+                  text: restTrim,
+                  isHeading: false,
+                  isContinuation: true
+                });
+              }
+            }
+            continue;
+          }
+
+          const headText = block.text.slice(0, fitLen).trimEnd();
+          const tailRaw = block.text.slice(fitLen);
+          const tailTrim = tailRaw.trimStart();
+          const tailLead = tailRaw.length - tailTrim.length;
+
+          if (headText.length > 0) {
+            curBlocks.push({
+              start: block.start,
+              end: block.start + headText.length,
+              text: headText,
+              isHeading: false,
+              isContinuation: block.isContinuation
+            });
+          }
+          flushPage();
+
+          if (tailTrim.length > 0) {
+            const tailStart = block.start + fitLen + tailLead;
+            queue.unshift({
+              start: tailStart,
+              end: tailStart + tailTrim.length,
+              text: tailTrim,
+              isHeading: false,
+              isContinuation: true
+            });
+          }
+        }
+
+        flushPage();
+        dom.measureBox.innerHTML = '';
+
+        if (pages.length === 0) {
+          pages.push({
+            start: chunk.start,
+            end: chunk.start,
+            blocks: [{ start: chunk.start, end: chunk.start, text: ' ', isHeading: false, isContinuation: false }]
+          });
+        }
+        return pages;
+      }
+
+      function renderAnnotatedBlockElement(block, bookAnns) {
+        const el = document.createElement(block.isHeading ? 'h2' : 'p');
+        if (block.isHeading) el.className = 'chapter-title';
+        else if (block.isContinuation) el.className = 'cont';
+        el.dataset.blockStart = String(block.start);
+        el.dataset.blockEnd = String(block.end);
+
+        const overlapping = bookAnns.filter(a =>
+          a.format !== 'PDF' &&
+          typeof a.startOffset === 'number' &&
+          typeof a.endOffset === 'number' &&
+          a.endOffset > block.start &&
+          a.startOffset < block.end
+        );
+
+        if (overlapping.length === 0) {
+          el.textContent = block.text;
+          return el;
+        }
+
+        const len = block.text.length;
+        const pts = new Set([0, len]);
+        overlapping.forEach(a => {
+          pts.add(Math.max(0, Math.min(len, a.startOffset - block.start)));
+          pts.add(Math.max(0, Math.min(len, a.endOffset - block.start)));
+        });
+        const sorted = Array.from(pts).sort((x, y) => x - y);
+
+        for (let i = 0; i < sorted.length - 1; i++) {
+          const sA = sorted[i];
+          const sB = sorted[i + 1];
+          if (sB <= sA) continue;
+          const gA = block.start + sA;
+          const gB = block.start + sB;
+          const segText = block.text.slice(sA, sB);
+
+          const activeAnns = overlapping.filter(a => a.startOffset <= gA && a.endOffset >= gB);
+          if (activeAnns.length === 0) {
+            el.appendChild(document.createTextNode(segText));
+          } else {
+            const span = document.createElement('span');
+            span.className = 'ann-span';
+            activeAnns.forEach(a => span.classList.add('ann-' + (a.style || 'hl-yellow')));
+            const primaryAnn = activeAnns.find(a => a.note && a.note.trim()) || activeAnns[activeAnns.length - 1];
+            span.dataset.annId = primaryAnn.id;
+            span.textContent = segText;
+            el.appendChild(span);
+
+            activeAnns.forEach(a => {
+              if (a.note && a.note.trim() && gB === Math.min(block.end, a.endOffset)) {
+                const badge = document.createElement('button');
+                badge.type = 'button';
+                badge.className = 'ann-note-badge';
+                badge.dataset.annId = a.id;
+                badge.textContent = '💬';
+                badge.title = a.note;
+                el.appendChild(badge);
+              }
+            });
+          }
+        }
+
+        return el;
+      }
+
+      function renderCurrentTextPage() {
+        const pages = state.currentChunkPages;
+        if (!pages || pages.length === 0) return;
+
+        const pageIdx = Math.max(0, Math.min(state.currentPageInChunk, pages.length - 1));
+        state.currentPageInChunk = pageIdx;
+        const page = pages[pageIdx];
+        const bookAnns = getBookAnnotations(state.activeBookId);
+
+        dom.pageContent.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        page.blocks.forEach(b => frag.appendChild(renderAnnotatedBlockElement(b, bookAnns)));
+        dom.pageContent.appendChild(frag);
+
+        state.charOffset = page.start;
+
+        const totalChars = Math.max(1, state.fullText.length);
+        const totalChunks = Math.max(1, state.chunks.length);
+        const isLast = state.currentChunkIndex === totalChunks - 1 && pageIdx === pages.length - 1;
+
+        let curPage = pageIdx + 1;
+        let totPages = pages.length;
+        if (totalChunks > 1) {
+          const chunk = state.chunks[state.currentChunkIndex];
+          const chunkChars = Math.max(1, (chunk.end - chunk.start) || CHUNK_TARGET_SIZE);
+          const cpp = Math.max(80, chunkChars / Math.max(1, pages.length));
+          totPages = Math.max(pages.length, Math.round(totalChars / cpp));
+          curPage = isLast ? totPages : Math.min(totPages, Math.max(1, Math.round((state.charOffset / totalChars) * totPages) + 1));
+        }
+
+        const pctNum = isLast ? 100 : Math.min(99.9, Math.max(0, (state.charOffset / totalChars) * 100));
+        dom.overlayBookTitle.textContent = state.activeMeta ? state.activeMeta.title : '제목 없음';
+        dom.overlayBookMeta.textContent = state.activeMeta ? `${state.activeMeta.author || ''} · ${state.activeFormat}` : '';
+        dom.overlayPageLabel.textContent = `${curPage}/${totPages}쪽`;
+        dom.overlayPctLabel.textContent = `${pctNum.toFixed(1)}%`;
+        dom.overlayProgressBar.style.width = `${pctNum}%`;
+        dom.globalSlider.value = String(Math.round((pctNum / 100) * 1000));
+
+        syncBookmarkAndNoteIndicators();
+        saveProgress();
+      }
+
+      function navigateToCharOffset(targetOffset, snapToEnd = false) {
+        const clamped = Math.max(0, Math.min(targetOffset || 0, Math.max(0, state.fullText.length - 1)));
+        const chunkIdx = findChunkIndexForOffset(clamped);
+        const pages = paginateChunk(chunkIdx);
+
+        state.currentChunkIndex = chunkIdx;
+        state.currentChunkPages = pages;
+
+        if (snapToEnd) {
+          state.currentPageInChunk = Math.max(0, pages.length - 1);
+        } else {
+          let found = 0;
+          for (let i = 0; i < pages.length; i++) {
+            if (clamped >= pages[i].start) found = i;
+            else break;
+          }
+          state.currentPageInChunk = found;
+        }
+        renderCurrentTextPage();
+      }
+
+      function enterReaderWithTextBook(bookRecord) {
+        state.view = 'reader';
+        state.activeBookId = bookRecord.id;
+        state.activeMeta = bookRecord;
+        state.activeFormat = bookRecord.format || 'TXT';
+        state.fullText = (bookRecord.fullText && bookRecord.fullText.length > 0) ? bookRecord.fullText : ' ';
+        state.rawBuffer = bookRecord.rawBuffer || null;
+        state.chunks = buildChunkIndex(state.fullText);
+
+        dom.homeView.classList.add('hidden');
+        dom.readerView.classList.remove('hidden');
+        dom.pdfClip.classList.add('hidden');
+        dom.pageClip.classList.remove('hidden');
+        dom.btnPdfFit.classList.add('hidden');
+        dom.btnPdfPageNote.classList.add('hidden');
+
+        applyTypographyAndMargins();
+        updateEncodingUI();
+        setOverlayVisible(false);
+        setAnnotateMode(false);
+
+        const saved = state.progress[bookRecord.id];
+        const startOffset = (saved && typeof saved.charOffset === 'number') ? saved.charOffset : 0;
+        navigateToCharOffset(startOffset);
+      }
+
+      /* -------------------------------------------------------------------
+         PDF 뷰어 엔진 (캔버스 + 투명 텍스트 레이어 + 형광펜/밑줄 오버레이)
+         ------------------------------------------------------------------- */
+      async function enterReaderWithPdfBook(bookRecord) {
+        if (!bookRecord.pdfBuffer) {
+          throw new Error('PDF 원본 데이터가 없습니다. 파일을 다시 추가해 주세요.');
+        }
+        updateLoadingSub('PDF 문서 여는 중...');
+        const pdfDoc = await loadPdfDocumentSafe(bookRecord.pdfBuffer);
+
+        if (state.pdfDoc) {
+          try { state.pdfDoc.destroy(); } catch (_) {}
+        }
+
+        state.view = 'reader';
+        state.activeBookId = bookRecord.id;
+        state.activeMeta = bookRecord;
+        state.activeFormat = 'PDF';
+        state.pdfDoc = pdfDoc;
+        state.pdfTotalPages = pdfDoc.numPages || 1;
+
+        const saved = state.progress[bookRecord.id];
+        state.pdfPageNum = Math.min(state.pdfTotalPages, Math.max(1, (saved && saved.pageNum) || 1));
+
+        dom.homeView.classList.add('hidden');
+        dom.readerView.classList.remove('hidden');
+        dom.pageClip.classList.add('hidden');
+        dom.pdfClip.classList.remove('hidden');
+        dom.btnPdfFit.classList.remove('hidden');
+        dom.btnPdfFit.textContent = state.settings.pdfFitMode === 'width' ? '너비맞춤' : '화면맞춤';
+
+        applyTypographyAndMargins();
+        updateEncodingUI();
+        setOverlayVisible(false);
+        setAnnotateMode(false);
+
+        await renderCurrentPdfPage();
+      }
+
+      async function renderCurrentPdfPage() {
+        if (!state.pdfDoc || state.activeFormat !== 'PDF') return;
+
+        if (state.pdfRenderTask) {
+          try { state.pdfRenderTask.cancel(); } catch (_) {}
+          state.pdfRenderTask = null;
+        }
+
+        const page = await state.pdfDoc.getPage(state.pdfPageNum);
+        const containerW = Math.max(200, dom.pdfClip.clientWidth - 2);
+        const containerH = Math.max(200, dom.pdfClip.clientHeight - 2);
+        const baseVp = page.getViewport({ scale: 1 });
+
+        const fitScale = state.settings.pdfFitMode === 'width'
+          ? (containerW / baseVp.width)
+          : Math.min(containerW / baseVp.width, containerH / baseVp.height);
+
+        const cssVp = page.getViewport({ scale: Math.max(0.25, fitScale) });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.2);
+        const renderVp = page.getViewport({ scale: Math.max(0.25, fitScale) * dpr });
+
+        dom.pdfPageWrap.style.width = `${Math.round(cssVp.width)}px`;
+        dom.pdfPageWrap.style.height = `${Math.round(cssVp.height)}px`;
+        dom.pdfCanvas.width = Math.round(renderVp.width);
+        dom.pdfCanvas.height = Math.round(renderVp.height);
+        dom.pdfCanvas.style.width = `${Math.round(cssVp.width)}px`;
+        dom.pdfCanvas.style.height = `${Math.round(cssVp.height)}px`;
+
+        state.pdfViewportDims = { width: cssVp.width, height: cssVp.height };
+
+        const ctx = dom.pdfCanvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, dom.pdfCanvas.width, dom.pdfCanvas.height);
+
+        const task = page.render({ canvasContext: ctx, viewport: renderVp });
+        state.pdfRenderTask = task;
+        try {
+          await task.promise;
+        } catch (err) {
+          if (err && err.name === 'RenderingCancelledException') return;
+        }
+        state.pdfRenderTask = null;
+
+        dom.pdfTextLayer.innerHTML = '';
+        try {
+          const textContent = await page.getTextContent();
+          const frag = document.createDocumentFragment();
+          const util = window.pdfjsLib.Util;
+          textContent.items.forEach(item => {
+            if (!item.str || !item.str.trim()) return;
+            const tx = util.transform(cssVp.transform, item.transform);
+            const fontH = Math.hypot(tx[2], tx[3]) || (item.height * fitScale) || 12;
+            const span = document.createElement('span');
+            span.textContent = item.str;
+            span.style.left = `${tx[4]}px`;
+            span.style.top = `${tx[5] - fontH}px`;
+            span.style.fontSize = `${fontH}px`;
+            span.style.lineHeight = '1';
+            if (item.width > 0) {
+              span.style.width = `${Math.max(4, item.width * fitScale)}px`;
+            }
+            frag.appendChild(span);
+          });
+          dom.pdfTextLayer.appendChild(frag);
+        } catch (_) {}
+
+        renderPdfAnnotationsLayer();
+
+        const pct = (state.pdfPageNum / Math.max(1, state.pdfTotalPages)) * 100;
+        dom.overlayBookTitle.textContent = state.activeMeta ? state.activeMeta.title : 'PDF';
+        dom.overlayBookMeta.textContent = state.activeMeta ? `${state.activeMeta.author || ''} · PDF` : 'PDF';
+        dom.overlayPageLabel.textContent = `${state.pdfPageNum}/${state.pdfTotalPages}쪽`;
+        dom.overlayPctLabel.textContent = `${pct.toFixed(1)}%`;
+        dom.overlayProgressBar.style.width = `${pct}%`;
+        dom.globalSlider.value = String(Math.round((pct / 100) * 1000));
+
+        syncBookmarkAndNoteIndicators();
+        saveProgress();
+      }
+
+      function renderPdfAnnotationsLayer() {
+        dom.pdfAnnLayer.innerHTML = '';
+        const pageAnns = getBookAnnotations(state.activeBookId).filter(a => a.format === 'PDF' && a.pageNum === state.pdfPageNum);
+        const frag = document.createDocumentFragment();
+
+        pageAnns.forEach(ann => {
+          const rects = Array.isArray(ann.rects) && ann.rects.length > 0
+            ? ann.rects
+            : [{ x: 0.04, y: 0.03, w: 0.92, h: 0.035 }];
+
+          rects.forEach((r, idx) => {
+            const box = document.createElement('div');
+            box.className = `pdf-ann-rect ann-${ann.style || 'hl-yellow'}`;
+            box.style.left = `${(r.x * 100).toFixed(2)}%`;
+            box.style.top = `${(r.y * 100).toFixed(2)}%`;
+            box.style.width = `${Math.max(1, r.w * 100).toFixed(2)}%`;
+            box.style.height = `${Math.max(1.2, r.h * 100).toFixed(2)}%`;
+            box.dataset.annId = ann.id;
+
+            if (idx === rects.length - 1 && ann.note && ann.note.trim()) {
+              const pin = document.createElement('span');
+              pin.className = 'pdf-note-pin';
+              pin.dataset.annId = ann.id;
+              pin.textContent = '💬';
+              pin.title = ann.note;
+              box.appendChild(pin);
+            }
+            frag.appendChild(box);
+          });
+        });
+
+        dom.pdfAnnLayer.appendChild(frag);
+      }
+
+      /* -------------------------------------------------------------------
+         페이지 이동 & 180° 회전 연동 물리키 처리
+         ------------------------------------------------------------------- */
+      function nextPage() {
+        if (state.view !== 'reader') return;
+        if (state.activeFormat === 'PDF') {
+          if (state.pdfPageNum < state.pdfTotalPages) {
+            state.pdfPageNum += 1;
+            renderCurrentPdfPage();
+          } else {
+            showToast('마지막 페이지입니다', 1100);
+          }
+          return;
+        }
+        if (state.currentPageInChunk + 1 < state.currentChunkPages.length) {
+          state.currentPageInChunk += 1;
+          renderCurrentTextPage();
+          return;
+        }
+        if (state.currentChunkIndex + 1 < state.chunks.length) {
+          state.currentChunkIndex += 1;
+          state.currentChunkPages = paginateChunk(state.currentChunkIndex);
+          state.currentPageInChunk = 0;
+          renderCurrentTextPage();
+          return;
+        }
+        showToast('마지막 페이지입니다', 1100);
+      }
+
+      function prevPage() {
+        if (state.view !== 'reader') return;
+        if (state.activeFormat === 'PDF') {
+          if (state.pdfPageNum > 1) {
+            state.pdfPageNum -= 1;
+            renderCurrentPdfPage();
+          } else {
+            showToast('첫 페이지입니다', 1100);
+          }
+          return;
+        }
+        if (state.currentPageInChunk > 0) {
+          state.currentPageInChunk -= 1;
+          renderCurrentTextPage();
+          return;
+        }
+        if (state.currentChunkIndex > 0) {
+          state.currentChunkIndex -= 1;
+          state.currentChunkPages = paginateChunk(state.currentChunkIndex);
+          state.currentPageInChunk = Math.max(0, state.currentChunkPages.length - 1);
+          renderCurrentTextPage();
+          return;
+        }
+        showToast('첫 페이지입니다', 1100);
+      }
+
+      /**
+       * 물리키(볼륨키 · 오닉스 측면 페이지키) 방향 처리
+       * - physicalKey: 'up' (원래 위쪽 키: VolumeUp / PageUp) | 'down' (원래 아래쪽 키: VolumeDown / PageDown)
+       * - 180° 회전 시 기기가 거꾸로 돌아가므로, 원래 아래키가 '위키' 역할을, 원래 위키가 '아래키' 역할을 자동 수행
+       */
+      function triggerPhysicalKey(physicalKey) {
+        if (state.view !== 'reader' || state.activeDrawer || state.annotateMode) return false;
+        if (state.overlayOpen) setOverlayVisible(false);
+
+        const isRotated = Boolean(state.settings.rotate180);
+        const effectiveKey = isRotated ? (physicalKey === 'up' ? 'down' : 'up') : physicalKey;
+        const isUpNext = state.settings.volumeKeyDir === 'up-next';
+
+        if (effectiveKey === 'down') {
+          if (isUpNext) prevPage();
+          else nextPage();
+        } else {
+          if (isUpNext) nextPage();
+          else prevPage();
+        }
+        return true;
+      }
+
+      window.flipBookVolumeDown = () => state.settings.volumeKeyNav && triggerPhysicalKey('down');
+      window.flipBookVolumeUp = () => state.settings.volumeKeyNav && triggerPhysicalKey('up');
+
+      /* -------------------------------------------------------------------
+         북마크 기능 (화면 제일 오른쪽 위 귀퉁이 탭 + HUD 우측 버튼)
+         ------------------------------------------------------------------- */
+      function findCurrentPageBookmark() {
+        const list = getBookBookmarks(state.activeBookId);
+        if (state.activeFormat === 'PDF') {
+          return list.find(b => b.pageNum === state.pdfPageNum) || null;
+        }
+        const page = state.currentChunkPages[state.currentPageInChunk];
+        if (!page) return null;
+        return list.find(b => typeof b.charOffset === 'number' && b.charOffset >= page.start && b.charOffset <= page.end) || null;
+      }
+
+      function toggleCurrentPageBookmark() {
+        if (!state.activeBookId) return;
+        const list = getBookBookmarks(state.activeBookId);
+        const existing = findCurrentPageBookmark();
+
+        if (existing) {
+          state.bookmarks[state.activeBookId] = list.filter(b => b.id !== existing.id);
+          saveBookmarks();
+          syncBookmarkAndNoteIndicators();
+          showToast('북마크를 해제했습니다', 1200);
+          return;
+        }
+
+        if (state.activeFormat === 'PDF') {
+          list.unshift({
+            id: `bm_${Date.now()}`,
+            format: 'PDF',
+            pageNum: state.pdfPageNum,
+            excerpt: `PDF ${state.pdfPageNum}쪽`,
+            pct: Math.round((state.pdfPageNum / Math.max(1, state.pdfTotalPages)) * 100),
+            createdAt: Date.now()
+          });
+        } else {
+          const page = state.currentChunkPages[state.currentPageInChunk];
+          const excerpt = page && page.blocks[0] ? page.blocks[0].text.slice(0, 60) : '북마크 위치';
+          const pct = Math.round((state.charOffset / Math.max(1, state.fullText.length)) * 100);
+          list.unshift({
+            id: `bm_${Date.now()}`,
+            format: state.activeFormat,
+            charOffset: state.charOffset,
+            excerpt,
+            pct,
+            createdAt: Date.now()
+          });
+        }
+
+        saveBookmarks();
+        syncBookmarkAndNoteIndicators();
+        showToast('현재 페이지를 북마크했습니다 🔖', 1400);
+      }
+
+      function syncBookmarkAndNoteIndicators() {
+        const isBm = Boolean(findCurrentPageBookmark());
+        dom.pageBookmarkRibbon.classList.toggle('hidden', !isBm);
+        dom.cornerBookmarkZone.classList.toggle('is-bookmarked', isBm);
+        dom.btnHudBookmark.classList.toggle('is-active', isBm);
+        dom.btnHudBookmark.textContent = isBm ? '🔖 저장됨' : '🔖';
+
+        const bmCount = getBookBookmarks(state.activeBookId).length;
+        const annCount = getBookAnnotations(state.activeBookId).length;
+        dom.overlayNoteSummary.textContent = `북마크 ${bmCount} · 표기 ${annCount}`;
+      }
+
+      /* -------------------------------------------------------------------
+         형광펜 · 밑줄 · 코멘트 엔진 (독서 중 꾹 눌러 텍스트 선택 + 원탭 코멘트 편집)
+         ------------------------------------------------------------------- */
+      function setAnnotateMode(enabled, showTopBanner = true) {
+        state.annotateMode = Boolean(enabled);
+        dom.annotateBanner.classList.toggle('hidden', !(state.annotateMode && showTopBanner));
+        dom.readerViewport.classList.toggle('is-annotating', state.annotateMode);
+        dom.btnHudAnnotate.classList.toggle('is-active', state.annotateMode);
+
+        if (state.annotateMode) {
+          setOverlayVisible(false);
+          const isPdf = state.activeFormat === 'PDF';
+          dom.btnPdfPageNote.classList.toggle('hidden', !isPdf);
+          dom.annotateBannerHint.textContent = isPdf
+            ? '✎ 텍스트 선택: PDF 글자를 드래그해 형광펜·코멘트 적용'
+            : '✎ 텍스트 선택: 범위를 조절한 뒤 아래에서 형광펜·코멘트 적용';
+        } else {
+          state.quickSelectionDraft = null;
+          dom.selectionQuickBar.classList.add('hidden');
+          dom.btnPdfPageNote.classList.add('hidden');
+          try { window.getSelection().removeAllRanges(); } catch (_) {}
+        }
+      }
+
+      function showQuickSelectionBar(draft) {
+        state.quickSelectionDraft = draft;
+        const previewText = (draft && draft.text) ? `“${draft.text.slice(0, 32)}${draft.text.length > 32 ? '…' : ''}”` : '선택한 텍스트';
+        dom.quickSelPreview.textContent = previewText;
+        dom.selectionQuickBar.classList.remove('hidden');
+      }
+
+      function hideQuickSelectionBarAndExit() {
+        setAnnotateMode(false);
+      }
+
+      function getGlobalOffsetFromDomPoint(node, offset) {
+        if (!node) return null;
+        const el = node.nodeType === 1 ? node : node.parentElement;
+        const blockEl = el && el.closest ? el.closest('[data-block-start]') : null;
+        if (!blockEl) return null;
+
+        const blockStart = Number(blockEl.dataset.blockStart);
+        let acc = 0;
+        let found = false;
+
+        function walk(cur) {
+          if (found) return;
+          if (cur.nodeType === 1 && cur.classList && cur.classList.contains('ann-note-badge')) return;
+          if (cur === node) {
+            if (cur.nodeType === 3) {
+              acc += offset;
+            } else {
+              for (let i = 0; i < Math.min(offset, cur.childNodes.length); i++) {
+                const ch = cur.childNodes[i];
+                if (ch.nodeType === 1 && ch.classList && ch.classList.contains('ann-note-badge')) continue;
+                acc += (ch.textContent || '').length;
+              }
+            }
+            found = true;
+            return;
+          }
+          if (cur.nodeType === 3) {
+            acc += cur.nodeValue.length;
+            return;
+          }
+          for (let i = 0; i < cur.childNodes.length; i++) {
+            walk(cur.childNodes[i]);
+            if (found) return;
+          }
+        }
+
+        walk(blockEl);
+        return found ? (blockStart + acc) : null;
+      }
+
+      function findDomPointForBlockLocalOffset(blockEl, targetLocalOffset) {
+        let acc = 0;
+        let lastTextNode = null;
+
+        function walk(cur) {
+          if (cur.nodeType === 1 && cur.classList && cur.classList.contains('ann-note-badge')) return null;
+          if (cur.nodeType === 3) {
+            const len = cur.nodeValue.length;
+            lastTextNode = cur;
+            if (targetLocalOffset <= acc + len) {
+              return { node: cur, offset: Math.max(0, targetLocalOffset - acc) };
+            }
+            acc += len;
+            return null;
+          }
+          for (let i = 0; i < cur.childNodes.length; i++) {
+            const res = walk(cur.childNodes[i]);
+            if (res) return res;
+          }
+          return null;
+        }
+
+        const hit = walk(blockEl);
+        if (hit) return hit;
+        if (lastTextNode) return { node: lastTextNode, offset: lastTextNode.nodeValue.length };
+        return null;
+      }
+
+      function readCurrentBrowserSelectionDraft() {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+        const range = sel.getRangeAt(0);
+        const text = sel.toString().replace(/\s+/g, ' ').trim();
+        if (!text) return null;
+
+        if (state.activeFormat === 'PDF') {
+          if (!dom.pdfTextLayer.contains(range.commonAncestorContainer)) return null;
+          const wrapRect = dom.pdfPageWrap.getBoundingClientRect();
+          if (wrapRect.width <= 0 || wrapRect.height <= 0) return null;
+          const rawRects = Array.from(range.getClientRects()).filter(r => r.width > 2 && r.height > 2);
+          const normRects = rawRects.map(r => ({
+            x: Math.max(0, Math.min(1, (r.left - wrapRect.left) / wrapRect.width)),
+            y: Math.max(0, Math.min(1, (r.top - wrapRect.top) / wrapRect.height)),
+            w: Math.max(0.01, Math.min(1, r.width / wrapRect.width)),
+            h: Math.max(0.012, Math.min(1, r.height / wrapRect.height))
+          }));
+          if (normRects.length === 0) return null;
+
+          return {
+            format: 'PDF',
+            pageNum: state.pdfPageNum,
+            rects: normRects,
+            text: text.slice(0, 260)
+          };
+        }
+
+        if (!dom.pageContent.contains(range.commonAncestorContainer)) return null;
+        const startOff = getGlobalOffsetFromDomPoint(range.startContainer, range.startOffset);
+        const endOff = getGlobalOffsetFromDomPoint(range.endContainer, range.endOffset);
+        if (startOff === null || endOff === null || endOff <= startOff) return null;
+
+        return {
+          format: state.activeFormat,
+          startOffset: startOff,
+          endOffset: endOff,
+          text: state.fullText.slice(startOff, endOff).replace(/\s+/g, ' ').trim().slice(0, 260)
+        };
+      }
+
+      function triggerLongPressTextSelection(clientX, clientY, targetEl) {
+        if (state.view !== 'reader' || state.activeDrawer) return false;
+        try { if (navigator.vibrate) navigator.vibrate(18); } catch (_) {}
+
+        setAnnotateMode(true, true);
+
+        if (state.activeFormat === 'PDF') {
+          const hitEl = document.elementFromPoint(clientX, clientY);
+          const pdfSpan = hitEl && dom.pdfTextLayer.contains(hitEl) && hitEl.tagName === 'SPAN' ? hitEl : null;
+          if (pdfSpan) {
+            try {
+              const range = document.createRange();
+              range.selectNodeContents(pdfSpan);
+              const sel = window.getSelection();
+              sel.removeAllRanges();
+              sel.addRange(range);
+              const draft = readCurrentBrowserSelectionDraft();
+              if (draft) {
+                showQuickSelectionBar(draft);
+                return true;
+              }
+            } catch (_) {}
+          }
+          showToast('PDF 글자를 드래그해 형광펜·코멘트를 남기세요', 1800);
+          return true;
+        }
+
+        const elAtPoint = document.elementFromPoint(clientX, clientY) || targetEl;
+        const blockEl = elAtPoint && elAtPoint.closest ? elAtPoint.closest('[data-block-start]') : null;
+        if (!blockEl) {
+          showToast('원하는 글자를 드래그해 선택하세요', 1500);
+          return true;
+        }
+
+        const blockStart = Number(blockEl.dataset.blockStart);
+        const blockEnd = Number(blockEl.dataset.blockEnd);
+        const blockText = state.fullText.slice(blockStart, blockEnd);
+        if (!blockText.trim()) return true;
+
+        let localIdx = 0;
+        try {
+          let caretRange = null;
+          if (document.caretRangeFromPoint) {
+            caretRange = document.caretRangeFromPoint(clientX, clientY);
+          } else if (document.caretPositionFromPoint) {
+            const pos = document.caretPositionFromPoint(clientX, clientY);
+            if (pos) {
+              caretRange = document.createRange();
+              caretRange.setStart(pos.offsetNode, pos.offset);
+            }
+          }
+          if (caretRange) {
+            const gOff = getGlobalOffsetFromDomPoint(caretRange.startContainer, caretRange.startOffset);
+            if (gOff !== null) localIdx = Math.max(0, Math.min(blockText.length - 1, gOff - blockStart));
+          }
+        } catch (_) {}
+
+        let sStart = 0;
+        for (let i = localIdx - 1; i >= 0; i--) {
+          if (/[.!?。…]/.test(blockText[i])) { sStart = i + 1; break; }
+        }
+        let sEnd = blockText.length;
+        for (let i = localIdx; i < blockText.length; i++) {
+          if (/[.!?。…]/.test(blockText[i])) { sEnd = i + 1; break; }
+        }
+
+        const rawSent = blockText.slice(sStart, sEnd);
+        const trimLeft = rawSent.length - rawSent.trimStart().length;
+        const cleaned = rawSent.trim();
+        if (!cleaned) return true;
+
+        const localSelStart = sStart + trimLeft;
+        const localSelEnd = localSelStart + cleaned.length;
+
+        const p1 = findDomPointForBlockLocalOffset(blockEl, localSelStart);
+        const p2 = findDomPointForBlockLocalOffset(blockEl, localSelEnd);
+
+        if (p1 && p2) {
+          try {
+            const range = document.createRange();
+            range.setStart(p1.node, p1.offset);
+            range.setEnd(p2.node, p2.offset);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+          } catch (_) {}
+        }
+
+        const absStart = blockStart + localSelStart;
+        const absEnd = blockStart + localSelEnd;
+
+        showQuickSelectionBar({
+          format: state.activeFormat,
+          startOffset: absStart,
+          endOffset: absEnd,
+          text: cleaned.slice(0, 260)
+        });
+        return true;
+      }
+
+      function applyQuickHighlight(styleKey) {
+        const liveDraft = readCurrentBrowserSelectionDraft() || state.quickSelectionDraft;
+        if (!liveDraft || !state.activeBookId) {
+          showToast('먼저 텍스트를 선택해 주세요', 1400);
+          return;
+        }
+        const list = getBookAnnotations(state.activeBookId);
+        list.unshift({
+          id: `ann_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          format: liveDraft.format,
+          startOffset: liveDraft.startOffset,
+          endOffset: liveDraft.endOffset,
+          pageNum: liveDraft.pageNum,
+          rects: liveDraft.rects || null,
+          text: liveDraft.text,
+          style: styleKey,
+          note: '',
+          createdAt: Date.now()
+        });
+        saveAnnotations();
+        hideQuickSelectionBarAndExit();
+
+        if (state.activeFormat === 'PDF') renderPdfAnnotationsLayer();
+        else renderCurrentTextPage();
+        syncBookmarkAndNoteIndicators();
+        showToast(`${styleLabel(styleKey)} 적용 · 탭하면 코멘트 편집 가능`, 1500);
+      }
+
+      function syncAnnStyleButtons(selectedStyle) {
+        document.querySelectorAll('[data-ann-style]').forEach(btn => {
+          btn.classList.toggle('is-active', btn.dataset.annStyle === selectedStyle);
+        });
+      }
+
+      function openNewAnnotationDrawer(draft) {
+        state.annDraft = {
+          id: null,
+          style: 'hl-yellow',
+          note: '',
+          ...draft
+        };
+        dom.annDrawerTitle.textContent = '형광펜 · 밑줄 · 코멘트 추가';
+        dom.annQuotePreview.textContent = state.annDraft.text || '(선택된 내용)';
+        dom.annCommentInput.value = '';
+        dom.btnDeleteAnn.classList.add('hidden');
+        syncAnnStyleButtons(state.annDraft.style);
+        dom.selectionQuickBar.classList.add('hidden');
+        openDrawer('ann');
+      }
+
+      function openEditAnnotationDrawer(annId) {
+        const list = getBookAnnotations(state.activeBookId);
+        const existing = list.find(a => a.id === annId);
+        if (!existing) return;
+
+        state.annDraft = { ...existing };
+        dom.annDrawerTitle.textContent = '형광펜 · 코멘트 편집';
+        dom.annQuotePreview.textContent = existing.text || '(표기된 구절)';
+        dom.annCommentInput.value = existing.note || '';
+        dom.btnDeleteAnn.classList.remove('hidden');
+        syncAnnStyleButtons(existing.style || 'hl-yellow');
+        dom.selectionQuickBar.classList.add('hidden');
+        openDrawer('ann');
+      }
+
+      function saveCurrentAnnotationDraft() {
+        if (!state.annDraft || !state.activeBookId) return;
+        const list = getBookAnnotations(state.activeBookId);
+        const noteText = (dom.annCommentInput.value || '').trim();
+
+        if (state.annDraft.id) {
+          const idx = list.findIndex(a => a.id === state.annDraft.id);
+          if (idx >= 0) {
+            list[idx].style = state.annDraft.style;
+            list[idx].note = noteText;
+            list[idx].updatedAt = Date.now();
+          }
+          showToast('코멘트 및 표기를 저장했습니다', 1400);
+        } else {
+          list.unshift({
+            id: `ann_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            format: state.annDraft.format,
+            startOffset: state.annDraft.startOffset,
+            endOffset: state.annDraft.endOffset,
+            pageNum: state.annDraft.pageNum,
+            rects: state.annDraft.rects || null,
+            text: state.annDraft.text,
+            style: state.annDraft.style || 'hl-yellow',
+            note: noteText,
+            createdAt: Date.now()
+          });
+          showToast(noteText ? '형광펜·코멘트를 저장했습니다 💬' : `${styleLabel(state.annDraft.style)} 적용 완료`, 1400);
+        }
+
+        saveAnnotations();
+        closeDrawers();
+        setAnnotateMode(false);
+
+        if (state.activeFormat === 'PDF') renderPdfAnnotationsLayer();
+        else renderCurrentTextPage();
+        syncBookmarkAndNoteIndicators();
+      }
+
+      function deleteCurrentAnnotationDraft() {
+        if (!state.annDraft || !state.annDraft.id || !state.activeBookId) return;
+        const list = getBookAnnotations(state.activeBookId);
+        state.annotations[state.activeBookId] = list.filter(a => a.id !== state.annDraft.id);
+        saveAnnotations();
+        closeDrawers();
+
+        if (state.activeFormat === 'PDF') renderPdfAnnotationsLayer();
+        else renderCurrentTextPage();
+        syncBookmarkAndNoteIndicators();
+        showToast('표기를 삭제했습니다', 1300);
+      }
+
+      /* -------------------------------------------------------------------
+         북마크 · 형광펜/코멘트 모아보기 드로어 렌더링
+         ------------------------------------------------------------------- */
+      function renderNotesDrawer() {
+        document.querySelectorAll('[data-notes-tab]').forEach(btn => {
+          btn.classList.toggle('is-active', btn.dataset.notesTab === state.notesTab);
+        });
+        dom.notesFilterRow.classList.toggle('hidden', state.notesTab !== 'annotations');
+
+        document.querySelectorAll('[data-ann-filter]').forEach(btn => {
+          btn.classList.toggle('is-active', btn.dataset.annFilter === state.annFilter);
+        });
+
+        dom.notesListBody.innerHTML = '';
+        const frag = document.createDocumentFragment();
+
+        if (state.notesTab === 'bookmarks') {
+          const bms = getBookBookmarks(state.activeBookId);
+          if (bms.length === 0) {
+            const empty = document.createElement('p');
+            empty.style.textAlign = 'center';
+            empty.style.color = 'var(--muted-color)';
+            empty.style.padding = '24px 0';
+            empty.textContent = '저장된 북마크가 없습니다. 읽다가 오른쪽 위 귀퉁이를 눌러 바로 북마크해 보세요.';
+            dom.notesListBody.appendChild(empty);
+            return;
+          }
+
+          bms.forEach(bm => {
+            const card = document.createElement('div');
+            card.className = 'note-card';
+
+            const top = document.createElement('div');
+            top.style.display = 'flex';
+            top.style.justifyContent = 'space-between';
+            top.style.alignItems = 'center';
+            top.innerHTML = `<strong style="font-size:12px;">🔖 ${bm.format === 'PDF' ? `${bm.pageNum}쪽` : `${bm.pct || 0}% 위치`}</strong>`;
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'hud-btn';
+            del.style.padding = '3px 8px';
+            del.style.fontSize = '11px';
+            del.textContent = '삭제';
+            del.addEventListener('click', (e) => {
+              e.stopPropagation();
+              state.bookmarks[state.activeBookId] = bms.filter(x => x.id !== bm.id);
+              saveBookmarks();
+              syncBookmarkAndNoteIndicators();
+              renderNotesDrawer();
+            });
+            top.appendChild(del);
+
+            const q = document.createElement('p');
+            q.className = 'note-quote';
+            q.textContent = bm.excerpt || '북마크 페이지';
+
+            card.appendChild(top);
+            card.appendChild(q);
+            card.addEventListener('click', () => {
+              closeDrawers();
+              setOverlayVisible(false);
+              if (bm.format === 'PDF' && state.activeFormat === 'PDF') {
+                state.pdfPageNum = Math.min(state.pdfTotalPages, Math.max(1, bm.pageNum || 1));
+                renderCurrentPdfPage();
+              } else if (typeof bm.charOffset === 'number') {
+                navigateToCharOffset(bm.charOffset);
+              }
+            });
+            frag.appendChild(card);
+          });
+          dom.notesListBody.appendChild(frag);
+          return;
+        }
+
+        let anns = getBookAnnotations(state.activeBookId).slice();
+        if (state.annFilter === 'commented') anns = anns.filter(a => a.note && a.note.trim());
+        else if (state.annFilter === 'highlight') anns = anns.filter(a => (a.style || '').startsWith('hl-'));
+        else if (state.annFilter === 'underline') anns = anns.filter(a => (a.style || '').startsWith('ul-'));
+
+        if (anns.length === 0) {
+          const empty = document.createElement('p');
+          empty.style.textAlign = 'center';
+          empty.style.color = 'var(--muted-color)';
+          empty.style.padding = '24px 0';
+          empty.textContent = '표기된 형광펜·밑줄이 없습니다. 본문을 꾹 눌러 텍스트를 선택해 표시해 보세요.';
+          dom.notesListBody.appendChild(empty);
+          return;
+        }
+
+        anns.forEach(ann => {
+          const card = document.createElement('div');
+          card.className = 'note-card';
+
+          const top = document.createElement('div');
+          top.style.display = 'flex';
+          top.style.justifyContent = 'space-between';
+          top.style.alignItems = 'center';
+          top.style.gap = '6px';
+
+          const badge = document.createElement('span');
+          badge.className = 'ann-' + (ann.style || 'hl-yellow');
+          badge.style.padding = '2px 7px';
+          badge.style.borderRadius = '5px';
+          badge.style.fontSize = '11px';
+          badge.style.fontWeight = '700';
+          const loc = ann.format === 'PDF'
+            ? `${ann.pageNum}쪽`
+            : `${Math.round(((ann.startOffset || 0) / Math.max(1, state.fullText.length)) * 100)}%`;
+          badge.textContent = `${styleLabel(ann.style)} · ${loc}`;
+
+          const btns = document.createElement('div');
+          btns.style.display = 'flex';
+          btns.style.gap = '4px';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'hud-btn';
+          editBtn.style.padding = '3px 8px';
+          editBtn.style.fontSize = '11px';
+          editBtn.textContent = '코멘트';
+          editBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openEditAnnotationDrawer(ann.id);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'hud-btn';
+          delBtn.style.padding = '3px 8px';
+          delBtn.style.fontSize = '11px';
+          delBtn.textContent = '삭제';
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.annotations[state.activeBookId] = getBookAnnotations(state.activeBookId).filter(x => x.id !== ann.id);
+            saveAnnotations();
+            if (state.activeFormat === 'PDF') renderPdfAnnotationsLayer();
+            else renderCurrentTextPage();
+            syncBookmarkAndNoteIndicators();
+            renderNotesDrawer();
+          });
+
+          btns.appendChild(editBtn);
+          btns.appendChild(delBtn);
+          top.appendChild(badge);
+          top.appendChild(btns);
+          card.appendChild(top);
+
+          const quote = document.createElement('p');
+          quote.className = 'note-quote';
+          quote.textContent = ann.text || '(표기 구절)';
+          card.appendChild(quote);
+
+          if (ann.note && ann.note.trim()) {
+            const cmt = document.createElement('p');
+            cmt.className = 'note-comment-box';
+            cmt.textContent = `💬 ${ann.note}`;
+            card.appendChild(cmt);
+          }
+
+          card.addEventListener('click', () => {
+            closeDrawers();
+            setOverlayVisible(false);
+            if (ann.format === 'PDF' && state.activeFormat === 'PDF') {
+              state.pdfPageNum = Math.min(state.pdfTotalPages, Math.max(1, ann.pageNum || 1));
+              renderCurrentPdfPage();
+            } else if (typeof ann.startOffset === 'number') {
+              navigateToCharOffset(ann.startOffset);
+            }
+          });
+
+          frag.appendChild(card);
+        });
+
+        dom.notesListBody.appendChild(frag);
+      }
+
+      /* -------------------------------------------------------------------
+         파일 추가 (EPUB / PDF / TXT 통합)
+         ------------------------------------------------------------------- */
+      async function handleFileSelection(file) {
+        if (!file) return;
+        const name = file.name || '문서.txt';
+        const lower = name.toLowerCase();
+        const isEpub = lower.endsWith('.epub') || file.type === 'application/epub+zip';
+        const isPdf = lower.endsWith('.pdf') || file.type === 'application/pdf';
+        const isTxt = lower.endsWith('.txt') || file.type.startsWith('text/');
+
+        if (!isEpub && !isPdf && !isTxt) {
+          showToast('EPUB · PDF · TXT 파일만 지원합니다', 2200);
+          dom.fileInput.value = '';
+          dom.fileInputAny.value = '';
+          return;
+        }
+
+        showLoading('책 추가하는 중...', `${name} 파일을 읽고 있습니다`);
+        await yieldToUI(16);
+
+        try {
+          const buffer = await file.arrayBuffer();
+          const bookId = `book_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          let record;
+
+          if (isPdf) {
+            updateLoadingSub('PDF 표지 및 페이지 정보 추출 중...');
+            await yieldToUI(16);
+            const pdfInfo = await extractPdfMetaAndCover(buffer, name);
+            record = {
+              id: bookId,
+              title: pdfInfo.title,
+              author: pdfInfo.author,
+              format: 'PDF',
+              coverDataUrl: pdfInfo.coverDataUrl,
+              totalChars: 0,
+              totalPages: pdfInfo.totalPages,
+              addedAt: Date.now(),
+              pdfBuffer: buffer
+            };
+          } else if (isEpub) {
+            updateLoadingSub('EPUB 표지 및 본문 추출 중...');
+            await yieldToUI(16);
+            const epub = await parseEpubOffline(buffer, name);
+            record = {
+              id: bookId,
+              title: epub.title,
+              author: epub.author,
+              format: 'EPUB',
+              coverDataUrl: epub.coverDataUrl,
+              encodingMode: 'auto',
+              detectedEncoding: 'utf-8',
+              totalChars: epub.fullText.length,
+              totalPages: 0,
+              addedAt: Date.now(),
+              fullText: epub.fullText,
+              rawBuffer: null
+            };
+          } else {
+            updateLoadingSub('TXT 한글 인코딩 감지 중...');
+            await yieldToUI(16);
+            const decoded = decodeTxtBuffer(buffer, 'auto');
+            if (!decoded.text.trim()) throw new Error('텍스트 내용이 비어 있습니다.');
+            record = {
+              id: bookId,
+              title: name.replace(/\.txt$/i, ''),
+              author: 'TXT 문서',
+              format: 'TXT',
+              coverDataUrl: '',
+              encodingMode: 'auto',
+              detectedEncoding: decoded.detected,
+              totalChars: decoded.text.length,
+              totalPages: 0,
+              addedAt: Date.now(),
+              fullText: decoded.text,
+              rawBuffer: buffer
+            };
+          }
+
+          updateLoadingSub('서재에 저장하는 중...');
+          await idbPutBook(record);
+
+          const meta = {
+            id: record.id,
+            title: record.title,
+            author: record.author,
+            format: record.format,
+            coverDataUrl: record.coverDataUrl,
+            encodingMode: record.encodingMode || 'auto',
+            detectedEncoding: record.detectedEncoding || 'utf-8',
+            totalChars: record.totalChars,
+            totalPages: record.totalPages,
+            addedAt: record.addedAt
+          };
+          state.library.unshift(meta);
+
+          if (state.view === 'home') renderHomeShelf();
+          showToast(`'${record.title}' 서재에 추가 완료`, 2000);
+
+          if (record.format === 'PDF') await enterReaderWithPdfBook(record);
+          else enterReaderWithTextBook(record);
+        } catch (err) {
+          console.error(err);
+          showToast(err && err.message ? err.message : '파일을 여는 중 오류가 발생했습니다', 2600);
+        } finally {
+          hideLoading();
+          dom.fileInput.value = '';
+          dom.fileInputAny.value = '';
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         드로어 · 스타일 · 4방향 여백 · 설정 UI 동기화
+         ------------------------------------------------------------------- */
+      function setOverlayVisible(visible) {
+        state.overlayOpen = Boolean(visible);
+        dom.overlayControls.classList.toggle('is-open', state.overlayOpen);
+        dom.overlayControls.setAttribute('aria-hidden', state.overlayOpen ? 'false' : 'true');
+      }
+
+      function openDrawer(name) {
+        if (name !== 'ann') setOverlayVisible(false);
+        state.activeDrawer = name;
+        state.drawerOpenedAt = Date.now();
+        dom.annDrawer.classList.toggle('open', name === 'ann');
+        dom.notesDrawer.classList.toggle('open', name === 'notes');
+        dom.settingsDrawer.classList.toggle('open', name === 'settings');
+        dom.backupDrawer.classList.toggle('open', name === 'backup');
+        dom.drawerBackdrop.classList.remove('hidden');
+
+        if (name === 'notes') renderNotesDrawer();
+        else if (name === 'settings') syncSettingsUI();
+        else if (name === 'backup') updateBackupSummaryUI();
+      }
+
+      function closeDrawers() {
+        state.activeDrawer = null;
+        dom.annDrawer.classList.remove('open');
+        dom.notesDrawer.classList.remove('open');
+        dom.settingsDrawer.classList.remove('open');
+        dom.backupDrawer.classList.remove('open');
+        dom.drawerBackdrop.classList.add('hidden');
+        dom.backupCodePanel.classList.add('hidden');
+      }
+
+      function styleSwitch(btn, knob, isOn) {
+        btn.setAttribute('aria-checked', isOn ? 'true' : 'false');
+        btn.style.backgroundColor = isOn ? 'var(--accent-color)' : 'var(--border-color)';
+        knob.style.transform = isOn ? 'translateX(18px)' : 'translateX(0)';
+        knob.style.backgroundColor = isOn ? 'var(--accent-text)' : '#FFFFFF';
+      }
+
+      function applyTypographyAndMargins() {
+        const s = state.settings;
+        const theme = ['eink', 'sepia', 'oled'].includes(s.theme) ? s.theme : 'eink';
+        dom.body.setAttribute('data-theme', theme);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', theme === 'eink' ? '#FFFFFF' : theme === 'sepia' ? '#F4ECD8' : '#000000');
+
+        dom.appScreen.classList.toggle('rotated-180', Boolean(s.rotate180));
+        dom.btnQuickRotate.classList.toggle('is-active', Boolean(s.rotate180));
+
+        dom.readerViewport.style.setProperty('--m-top', `${s.marginTop}px`);
+        dom.readerViewport.style.setProperty('--m-bottom', `${s.marginBottom}px`);
+        dom.readerViewport.style.setProperty('--m-left', `${s.marginLeft}px`);
+        dom.readerViewport.style.setProperty('--m-right', `${s.marginRight}px`);
+
+        const fontClass = s.fontFamily === 'sans' ? 'font-sans' : 'font-serif';
+        dom.pageContent.className = fontClass;
+        dom.measureBox.className = fontClass;
+        dom.pageContent.style.fontSize = `${s.fontSize}px`;
+        dom.pageContent.style.lineHeight = String(s.lineHeight);
+        dom.measureBox.style.fontSize = `${s.fontSize}px`;
+        dom.measureBox.style.lineHeight = String(s.lineHeight);
+      }
+
+      function syncSettingsUI() {
+        applyTypographyAndMargins();
+        const s = state.settings;
+
+        document.querySelectorAll('.theme-opt-btn').forEach(b => b.classList.toggle('is-active', b.dataset.themeBtn === s.theme));
+        document.querySelectorAll('.font-opt-btn').forEach(b => b.classList.toggle('is-active', b.dataset.fontBtn === s.fontFamily));
+        document.querySelectorAll('.vol-dir-btn').forEach(b => b.classList.toggle('is-active', b.dataset.volDir === s.volumeKeyDir));
+        document.querySelectorAll('.nav-opt-btn').forEach(b => b.classList.toggle('is-active', b.dataset.navBtn === s.pageTurnMode));
+
+        dom.valMTop.textContent = `${s.marginTop}px`;
+        dom.valMBottom.textContent = `${s.marginBottom}px`;
+        dom.valMLeft.textContent = `${s.marginLeft}px`;
+        dom.valMRight.textContent = `${s.marginRight}px`;
+        dom.sliderMTop.value = String(s.marginTop);
+        dom.sliderMBottom.value = String(s.marginBottom);
+        dom.sliderMLeft.value = String(s.marginLeft);
+        dom.sliderMRight.value = String(s.marginRight);
+
+        dom.valFontSize.textContent = `${s.fontSize}px`;
+        dom.valLineHeight.textContent = s.lineHeight.toFixed(1);
+
+        styleSwitch(dom.toggleVolumeNav, dom.toggleVolumeKnob, Boolean(s.volumeKeyNav));
+        styleSwitch(dom.toggleRotate180, dom.toggleRotateKnob, Boolean(s.rotate180));
+        updateEncodingUI();
+      }
+
+      function updateEncodingUI() {
+        const isTxt = state.view === 'reader' && state.activeFormat === 'TXT' && Boolean(state.rawBuffer);
+        const mode = (state.activeMeta && state.activeMeta.encodingMode) || 'auto';
+        dom.encodingBadge.textContent = isTxt ? mode.toUpperCase() : 'TXT 열람 시 지원';
+        document.querySelectorAll('.enc-opt-btn').forEach(b => {
+          b.disabled = !isTxt;
+          b.style.opacity = isTxt ? '1' : '0.45';
+          b.classList.toggle('is-active', isTxt && b.dataset.encBtn === mode);
+        });
+      }
+
+      async function switchTxtEncoding(mode) {
+        if (state.activeFormat !== 'TXT' || !state.rawBuffer || !state.activeMeta) return;
+        const ratio = state.fullText.length > 0 ? state.charOffset / state.fullText.length : 0;
+        const decoded = decodeTxtBuffer(state.rawBuffer, mode);
+        state.fullText = decoded.text;
+        state.chunks = buildChunkIndex(state.fullText);
+        state.activeMeta.encodingMode = mode;
+        state.activeMeta.detectedEncoding = decoded.detected;
+        state.activeMeta.totalChars = state.fullText.length;
+
+        const stored = await idbGetBook(state.activeMeta.id);
+        if (stored) {
+          stored.encodingMode = mode;
+          stored.detectedEncoding = decoded.detected;
+          stored.fullText = state.fullText;
+          stored.totalChars = state.fullText.length;
+          await idbPutBook(stored);
+        }
+        updateEncodingUI();
+        navigateToCharOffset(Math.floor(ratio * Math.max(0, state.fullText.length - 1)));
+        showToast(`인코딩 변경: ${mode.toUpperCase()}`, 1400);
+      }
+
+      let relayoutTimer = null;
+      function scheduleRelayout(delay = 70) {
+        clearTimeout(relayoutTimer);
+        relayoutTimer = setTimeout(() => {
+          if (state.view !== 'reader') return;
+          applyTypographyAndMargins();
+          if (state.activeFormat === 'PDF') renderCurrentPdfPage();
+          else navigateToCharOffset(state.charOffset);
+        }, delay);
+      }
+
+      /* -------------------------------------------------------------------
+         백업 · 복원
+         ------------------------------------------------------------------- */
+      function updateBackupSummaryUI() {
+        const annTotal = Object.values(state.annotations).reduce((a, b) => a + (Array.isArray(b) ? b.length : 0), 0);
+        const bmTotal = Object.values(state.bookmarks).reduce((a, b) => a + (Array.isArray(b) ? b.length : 0), 0);
+        dom.backupSummaryText.textContent = `서재 ${state.library.length}권 · 형광펜/코멘트 ${annTotal}건 · 북마크 ${bmTotal}건 · 4방향 여백 설정`;
+      }
+
+      function buildLightBackup() {
+        return {
+          type: 'flipbook-v6-backup',
+          version: 6,
+          exportedAt: Date.now(),
+          settings: { ...state.settings },
+          progress: state.progress,
+          annotations: state.annotations,
+          bookmarks: state.bookmarks,
+          lastBookId: state.lastBookId
+        };
+      }
+
+      function downloadJson(obj, filename) {
+        const blob = new Blob([JSON.stringify(obj)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
+      }
+
+      async function exportFullBackup() {
+        showLoading('전체 백업 생성 중...', '책 본문과 형광펜·코멘트를 묶고 있습니다');
+        await yieldToUI(16);
+        try {
+          const allBooks = await idbGetAllFullBooks();
+          const textBooks = allBooks
+            .filter(b => b.format !== 'PDF' && typeof b.fullText === 'string')
+            .map(b => ({
+              id: b.id, title: b.title, author: b.author, format: b.format,
+              coverDataUrl: b.coverDataUrl || '', totalChars: b.totalChars,
+              addedAt: b.addedAt, fullText: b.fullText
+            }));
+          const payload = { ...buildLightBackup(), books: textBooks };
+          downloadJson(payload, `flipbook-backup-${new Date().toISOString().slice(0, 10)}.json`);
+          showToast(`전체 백업 완료 (텍스트 도서 ${textBooks.length}권 포함)`, 2000);
+        } finally {
+          hideLoading();
+        }
+      }
+
+      function copyBackupCode() {
+        const jsonStr = JSON.stringify(buildLightBackup());
+        const ta = document.createElement('textarea');
+        ta.value = jsonStr;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, jsonStr.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(ok ? '백업 코드를 복사했습니다' : '복사에 실패했습니다', 1800);
+      }
+
+      async function restoreBackupText(rawText) {
+        let data;
+        try { data = JSON.parse(String(rawText || '').trim()); }
+        catch (_) { showToast('올바른 JSON 백업 파일/코드가 아닙니다', 2000); return; }
+
+        if (!data || (data.type !== 'flipbook-v6-backup' && data.type !== 'flipbook-backup')) {
+          showToast('플립북 백업 형식이 아닙니다', 2000);
+          return;
+        }
+
+        if (data.settings && typeof data.settings === 'object') {
+          state.settings = { ...defaultSettings, ...data.settings };
+          saveSettings();
+        }
+        if (data.progress && typeof data.progress === 'object') {
+          state.progress = { ...state.progress, ...data.progress };
+          try { localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify(state.progress)); } catch (_) {}
+        }
+        if (data.annotations && typeof data.annotations === 'object') {
+          state.annotations = { ...state.annotations, ...data.annotations };
+          saveAnnotations();
+        }
+        if (data.bookmarks && typeof data.bookmarks === 'object') {
+          state.bookmarks = { ...state.bookmarks, ...data.bookmarks };
+          saveBookmarks();
+        }
+        if (Array.isArray(data.books)) {
+          for (const b of data.books) {
+            if (b && b.id && typeof b.fullText === 'string') {
+              await idbPutBook({ ...b, rawBuffer: null });
+            }
+          }
+          state.library = await idbGetAllBookMeta();
+        }
+
+        syncSettingsUI();
+        closeDrawers();
+        if (state.view === 'home') renderHomeShelf();
+        else scheduleRelayout(30);
+        showToast('백업 데이터를 복원했습니다!', 2000);
+      }
+
+      /* -------------------------------------------------------------------
+         이벤트 바인딩
+         ------------------------------------------------------------------- */
+      function bindEvents() {
+        // 메인 표지 서재 버튼
+        dom.btnHomeUpload.addEventListener('click', () => dom.fileInput.click());
+        dom.btnHomeUploadAny.addEventListener('click', () => dom.fileInputAny.click());
+        dom.btnHomeBackup.addEventListener('click', () => openDrawer('backup'));
+        dom.btnHomeSettings.addEventListener('click', () => openDrawer('settings'));
+
+        dom.shelfSearchInput.addEventListener('input', (e) => {
+          state.shelfQuery = e.target.value || '';
+          renderHomeShelf();
+        });
+
+        document.querySelectorAll('[data-shelf-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.shelfFilter = btn.dataset.shelfFilter;
+            document.querySelectorAll('[data-shelf-filter]').forEach(b => b.classList.toggle('is-active', b === btn));
+            renderHomeShelf();
+          });
+        });
+
+        // 화면 제일 오른쪽 위 귀퉁이 탭 -> 즉시 북마크 토글 (페이지 넘김과 분리)
+        dom.cornerBookmarkZone.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+        });
+        dom.cornerBookmarkZone.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.activeDrawer || state.overlayOpen) return;
+          toggleCurrentPageBookmark();
+        });
+
+        // 빠른 형광펜/밑줄/코멘트 바 클릭이 뷰어 제스처로 전파되지 않도록 차단
+        dom.selectionQuickBar.addEventListener('pointerdown', (e) => e.stopPropagation());
+        dom.selectionQuickBar.addEventListener('pointerup', (e) => e.stopPropagation());
+
+        document.querySelectorAll('[data-quick-style]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            applyQuickHighlight(btn.dataset.quickStyle);
+          });
+        });
+
+        dom.btnQuickSelComment.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const liveDraft = readCurrentBrowserSelectionDraft() || state.quickSelectionDraft;
+          if (!liveDraft) {
+            showToast('먼저 텍스트를 선택해 주세요', 1400);
+            return;
+          }
+          openNewAnnotationDrawer(liveDraft);
+        });
+
+        dom.btnQuickSelCancel.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hideQuickSelectionBarAndExit();
+        });
+
+        // 독서 뷰어 포인터 제스처 (형광펜 원탭 코멘트 편집 · 좌/우 탭 · 스와이프 · 롱프레스 텍스트 선택)
+        let pActive = false;
+        let pId = null;
+        let sx = 0, sy = 0, st = 0;
+        let downAnnId = null;
+        let longPressTimer = null;
+        let longPressTriggered = false;
+
+        function cancelLongPress() {
+          if (longPressTimer) {
+            clearTimeout(longPressTimer);
+            longPressTimer = null;
+          }
+        }
+
+        // 일반 독서 중 롱프레스 시 브라우저 기본 우클릭/공유 메뉴가 방해하지 않도록 억제
+        dom.readerViewport.addEventListener('contextmenu', (e) => {
+          if (state.view === 'reader' && !state.activeDrawer) {
+            e.preventDefault();
+          }
+        });
+
+        dom.readerViewport.addEventListener('pointerdown', (e) => {
+          if (state.activeDrawer) return;
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          if (e.target && e.target.closest && (e.target.closest('#corner-bookmark-zone') || e.target.closest('#selection-quick-bar'))) {
+            return;
+          }
+
+          const annEl = e.target && e.target.closest ? e.target.closest('[data-ann-id]') : null;
+          downAnnId = annEl ? annEl.dataset.annId : null;
+
+          pActive = true;
+          pId = e.pointerId;
+          sx = e.clientX;
+          sy = e.clientY;
+          st = Date.now();
+          longPressTriggered = false;
+          cancelLongPress();
+
+          // 일반 독서 중 화면을 꾹 누르면(420ms) 텍스트 선택 + 형광펜/코멘트 바 자동 활성화
+          if (!state.annotateMode && !state.overlayOpen) {
+            const downTarget = e.target;
+            longPressTimer = setTimeout(() => {
+              longPressTimer = null;
+              if (!pActive) return;
+              longPressTriggered = true;
+              triggerLongPressTextSelection(sx, sy, downTarget);
+            }, 420);
+          }
+        });
+
+        dom.readerViewport.addEventListener('pointermove', (e) => {
+          if (!pActive || e.pointerId !== pId) return;
+          if (Math.hypot(e.clientX - sx, e.clientY - sy) > 14) {
+            cancelLongPress();
+          }
+        });
+
+        dom.readerViewport.addEventListener('pointercancel', () => {
+          cancelLongPress();
+          pActive = false;
+          pId = null;
+          downAnnId = null;
+        });
+
+        dom.readerViewport.addEventListener('pointerup', (e) => {
+          cancelLongPress();
+          if (!pActive || e.pointerId !== pId) return;
+          pActive = false;
+          pId = null;
+
+          const tappedAnnId = downAnnId || (e.target && e.target.closest && e.target.closest('[data-ann-id]') ? e.target.closest('[data-ann-id]').dataset.annId : null);
+          downAnnId = null;
+
+          if (state.activeDrawer) return;
+
+          if (longPressTriggered) {
+            longPressTriggered = false;
+            return;
+          }
+
+          const rawDx = e.clientX - sx;
+          const rawDy = e.clientY - sy;
+          const absDx = Math.abs(rawDx);
+          const absDy = Math.abs(rawDy);
+          const elapsed = Date.now() - st;
+
+          // 텍스트 선택/표기 모드: 드래그 선택 갱신 또는 기존 형광펜 원탭 편집 / 문장 선택
+          if (state.annotateMode) {
+            setTimeout(() => {
+              const liveDraft = readCurrentBrowserSelectionDraft();
+              if (liveDraft) {
+                showQuickSelectionBar(liveDraft);
+                return;
+              }
+              if (absDx < 16 && absDy < 16 && elapsed < 550) {
+                if (tappedAnnId) {
+                  openEditAnnotationDrawer(tappedAnnId);
+                } else {
+                  triggerLongPressTextSelection(e.clientX, e.clientY, e.target);
+                }
+              }
+            }, 40);
+            return;
+          }
+
+          if (state.overlayOpen) {
+            if (absDx < 24 && absDy < 24) setOverlayVisible(false);
+            return;
+          }
+
+          const isRot = Boolean(state.settings.rotate180);
+          const visualDx = isRot ? -rawDx : rawDx;
+          const mode = state.settings.pageTurnMode;
+          const allowSwipe = mode === 'both' || mode === 'swipe';
+          const allowTap = mode === 'both' || mode === 'tap';
+
+          // 스와이프는 형광펜 위에서 시작해도 자연스럽게 페이지 넘김 유지
+          if (allowSwipe && absDx >= 36 && absDx > absDy * 1.2 && elapsed < 900) {
+            if (visualDx < 0) nextPage();
+            else prevPage();
+            return;
+          }
+
+          if (absDx < 18 && absDy < 18 && elapsed < 650) {
+            // 칠해진 형광펜 · 밑줄 · 💬 아이콘을 한 번만 탭하면 즉시 코멘트 편집 창 열기
+            if (tappedAnnId) {
+              openEditAnnotationDrawer(tappedAnnId);
+              return;
+            }
+
+            const rect = dom.readerViewport.getBoundingClientRect();
+            const rawRelX = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5;
+            const visualRelX = isRot ? (1 - rawRelX) : rawRelX;
+
+            if (visualRelX >= 0.30 && visualRelX <= 0.70) {
+              setOverlayVisible(true);
+            } else if (allowTap) {
+              if (visualRelX < 0.30) prevPage();
+              else nextPage();
+            } else {
+              setOverlayVisible(true);
+            }
+          }
+        });
+
+        // 사용자가 선택 핸들을 드래그해 텍스트 범위를 늘리거나 줄일 때마다 빠른 액션 바 실시간 업데이트
+        let selDebounce = null;
+        document.addEventListener('selectionchange', () => {
+          if (!state.annotateMode || state.activeDrawer) return;
+          clearTimeout(selDebounce);
+          selDebounce = setTimeout(() => {
+            const liveDraft = readCurrentBrowserSelectionDraft();
+            if (liveDraft) {
+              showQuickSelectionBar(liveDraft);
+            }
+          }, 180);
+        });
+
+        // 표기 모드 바
+        dom.btnExitAnnotate.addEventListener('click', () => setAnnotateMode(false));
+        dom.btnPdfPageNote.addEventListener('click', () => {
+          openNewAnnotationDrawer({
+            format: 'PDF',
+            pageNum: state.pdfPageNum,
+            rects: null,
+            text: `PDF ${state.pdfPageNum}쪽 페이지 메모`
+          });
+        });
+
+        // HUD 버튼
+        dom.btnBackHome.addEventListener('click', () => showHomeView());
+        dom.btnHudAnnotate.addEventListener('click', () => setAnnotateMode(!state.annotateMode));
+        dom.btnHudBookmark.addEventListener('click', () => toggleCurrentPageBookmark());
+        dom.btnOpenNotes.addEventListener('click', () => openDrawer('notes'));
+        dom.btnOpenSettings.addEventListener('click', () => openDrawer('settings'));
+        dom.btnPrevPage.addEventListener('click', () => prevPage());
+        dom.btnNextPage.addEventListener('click', () => nextPage());
+
+        dom.btnQuickRotate.addEventListener('click', () => {
+          state.settings.rotate180 = !state.settings.rotate180;
+          saveSettings();
+          syncSettingsUI();
+          scheduleRelayout(30);
+          showToast(state.settings.rotate180 ? '180° 회전 켜짐 (물리키 방향 반전)' : '정방향 복원', 1400);
+        });
+
+        dom.btnQuickTheme.addEventListener('click', () => {
+          const order = ['eink', 'sepia', 'oled'];
+          state.settings.theme = order[(order.indexOf(state.settings.theme) + 1) % order.length];
+          saveSettings();
+          syncSettingsUI();
+        });
+
+        dom.btnPdfFit.addEventListener('click', () => {
+          state.settings.pdfFitMode = state.settings.pdfFitMode === 'width' ? 'contain' : 'width';
+          dom.btnPdfFit.textContent = state.settings.pdfFitMode === 'width' ? '너비맞춤' : '화면맞춤';
+          saveSettings();
+          renderCurrentPdfPage();
+        });
+
+        let sliderTimer = null;
+        dom.globalSlider.addEventListener('input', (e) => {
+          const ratio = Math.min(1, Math.max(0, (Number(e.target.value) || 0) / 1000));
+          clearTimeout(sliderTimer);
+          sliderTimer = setTimeout(() => {
+            if (state.activeFormat === 'PDF') {
+              state.pdfPageNum = Math.min(state.pdfTotalPages, Math.max(1, Math.round(ratio * (state.pdfTotalPages - 1)) + 1));
+              renderCurrentPdfPage();
+            } else {
+              navigateToCharOffset(Math.floor(ratio * Math.max(0, state.fullText.length - 1)));
+            }
+          }, 30);
+        });
+
+        // 형광펜/밑줄/코멘트 시트
+        document.querySelectorAll('[data-ann-style]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!state.annDraft) return;
+            state.annDraft.style = btn.dataset.annStyle;
+            syncAnnStyleButtons(state.annDraft.style);
+          });
+        });
+        dom.btnSaveAnn.addEventListener('click', () => saveCurrentAnnotationDraft());
+        dom.btnDeleteAnn.addEventListener('click', () => deleteCurrentAnnotationDraft());
+        dom.btnCloseAnn.addEventListener('click', () => closeDrawers());
+
+        // 북마크/노트 드로어
+        dom.btnCloseNotes.addEventListener('click', () => closeDrawers());
+        document.querySelectorAll('[data-notes-tab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.notesTab = btn.dataset.notesTab;
+            renderNotesDrawer();
+          });
+        });
+        document.querySelectorAll('[data-ann-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.annFilter = btn.dataset.annFilter;
+            renderNotesDrawer();
+          });
+        });
+
+        // 설정 드로어 (터치 기기에서 드로어 열린 직후 잔여 클릭으로 바로 닫히는 현상 방지)
+        dom.drawerBackdrop.addEventListener('click', () => {
+          if (Date.now() - state.drawerOpenedAt < 320) return;
+          closeDrawers();
+        });
+        dom.btnCloseSettings.addEventListener('click', () => closeDrawers());
+        dom.btnSettingsOpenBackup.addEventListener('click', () => openDrawer('backup'));
+
+        function setMarginVal(key, val, maxVal) {
+          state.settings[key] = Math.min(maxVal, Math.max(0, Math.round(val)));
+          saveSettings();
+          syncSettingsUI();
+          scheduleRelayout(30);
+        }
+
+        dom.sliderMTop.addEventListener('input', e => setMarginVal('marginTop', Number(e.target.value), 160));
+        dom.sliderMBottom.addEventListener('input', e => setMarginVal('marginBottom', Number(e.target.value), 200));
+        dom.sliderMLeft.addEventListener('input', e => setMarginVal('marginLeft', Number(e.target.value), 96));
+        dom.sliderMRight.addEventListener('input', e => setMarginVal('marginRight', Number(e.target.value), 96));
+
+        document.querySelectorAll('[data-m-step]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const [key, deltaStr] = btn.dataset.mStep.split(':');
+            const maxMap = { marginTop: 160, marginBottom: 200, marginLeft: 96, marginRight: 96 };
+            setMarginVal(key, (state.settings[key] || 0) + Number(deltaStr), maxMap[key] || 160);
+          });
+        });
+
+        document.querySelectorAll('[data-margin-preset]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const presets = {
+              tight:  { marginTop: 8,  marginBottom: 8,  marginLeft: 10, marginRight: 10 },
+              reader: { marginTop: 18, marginBottom: 18, marginLeft: 20, marginRight: 20 },
+              wide:   { marginTop: 32, marginBottom: 32, marginLeft: 36, marginRight: 36 },
+              flip:   { marginTop: 14, marginBottom: 52, marginLeft: 16, marginRight: 16 }
+            };
+            const p = presets[btn.dataset.marginPreset];
+            if (!p) return;
+            Object.assign(state.settings, p);
+            saveSettings();
+            syncSettingsUI();
+            scheduleRelayout(30);
+          });
+        });
+
+        document.querySelectorAll('.theme-opt-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.theme = btn.dataset.themeBtn;
+            saveSettings();
+            syncSettingsUI();
+          });
+        });
+
+        document.querySelectorAll('.font-opt-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.fontFamily = btn.dataset.fontBtn;
+            saveSettings();
+            syncSettingsUI();
+            scheduleRelayout(20);
+          });
+        });
+
+        dom.btnFontDec.addEventListener('click', () => {
+          if (state.settings.fontSize <= 12) return;
+          state.settings.fontSize -= 1;
+          saveSettings(); syncSettingsUI(); scheduleRelayout(20);
+        });
+        dom.btnFontInc.addEventListener('click', () => {
+          if (state.settings.fontSize >= 28) return;
+          state.settings.fontSize += 1;
+          saveSettings(); syncSettingsUI(); scheduleRelayout(20);
+        });
+        dom.btnLhDec.addEventListener('click', () => {
+          if (state.settings.lineHeight <= 1.3) return;
+          state.settings.lineHeight = Math.round((state.settings.lineHeight - 0.1) * 10) / 10;
+          saveSettings(); syncSettingsUI(); scheduleRelayout(20);
+        });
+        dom.btnLhInc.addEventListener('click', () => {
+          if (state.settings.lineHeight >= 2.2) return;
+          state.settings.lineHeight = Math.round((state.settings.lineHeight + 0.1) * 10) / 10;
+          saveSettings(); syncSettingsUI(); scheduleRelayout(20);
+        });
+
+        dom.toggleVolumeNav.addEventListener('click', () => {
+          state.settings.volumeKeyNav = !state.settings.volumeKeyNav;
+          saveSettings(); syncSettingsUI();
+        });
+        document.querySelectorAll('.vol-dir-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.volumeKeyDir = btn.dataset.volDir;
+            saveSettings(); syncSettingsUI();
+          });
+        });
+        document.querySelectorAll('.nav-opt-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.settings.pageTurnMode = btn.dataset.navBtn;
+            saveSettings(); syncSettingsUI();
+          });
+        });
+        dom.toggleRotate180.addEventListener('click', () => {
+          state.settings.rotate180 = !state.settings.rotate180;
+          saveSettings(); syncSettingsUI(); scheduleRelayout(30);
+          showToast(state.settings.rotate180 ? '180° 회전 켜짐 (물리키 방향 반전)' : '정방향 복원', 1400);
+        });
+        document.querySelectorAll('.enc-opt-btn').forEach(btn => {
+          btn.addEventListener('click', () => switchTxtEncoding(btn.dataset.encBtn));
+        });
+
+        // 백업 · 복원 드로어
+        dom.btnCloseBackup.addEventListener('click', () => closeDrawers());
+        dom.btnBackupFull.addEventListener('click', () => exportFullBackup());
+        dom.btnBackupLight.addEventListener('click', () => {
+          downloadJson(buildLightBackup(), `flipbook-notes-${new Date().toISOString().slice(0, 10)}.json`);
+          showToast('노트·북마크·설정 백업 완료', 1800);
+        });
+        dom.btnBackupCopyCode.addEventListener('click', () => copyBackupCode());
+        dom.btnRestoreFile.addEventListener('click', () => dom.backupFileInput.click());
+        dom.btnToggleCodeRestore.addEventListener('click', () => {
+          dom.backupCodePanel.classList.toggle('hidden');
+          if (!dom.backupCodePanel.classList.contains('hidden')) dom.backupCodeInput.focus();
+        });
+        dom.btnApplyCodeRestore.addEventListener('click', () => restoreBackupText(dom.backupCodeInput.value));
+
+        // 파일 입력 & 드래그 드롭
+        dom.fileInput.addEventListener('change', e => { if (e.target.files && e.target.files[0]) handleFileSelection(e.target.files[0]); });
+        dom.fileInputAny.addEventListener('change', e => { if (e.target.files && e.target.files[0]) handleFileSelection(e.target.files[0]); });
+        dom.backupFileInput.addEventListener('change', async (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (f) await restoreBackupText(await f.text());
+          dom.backupFileInput.value = '';
+        });
+
+        let dragDepth = 0;
+        window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; dom.dropOverlay.classList.remove('hidden'); });
+        window.addEventListener('dragover', e => e.preventDefault());
+        window.addEventListener('dragleave', e => { e.preventDefault(); dragDepth = Math.max(0, dragDepth - 1); if (dragDepth === 0) dom.dropOverlay.classList.add('hidden'); });
+        window.addEventListener('drop', async (e) => {
+          e.preventDefault(); dragDepth = 0; dom.dropOverlay.classList.add('hidden');
+          const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (!f) return;
+          if (f.name.toLowerCase().endsWith('.json')) await restoreBackupText(await f.text());
+          else handleFileSelection(f);
+        });
+
+        // 키보드 · 볼륨키 · 오닉스 북스 페이지 물리 버튼 (180° 회전 시 방향 자동 반전)
+        window.addEventListener('keydown', (e) => {
+          const tag = e.target && e.target.tagName;
+          if (tag === 'TEXTAREA' || tag === 'INPUT') {
+            if (e.key === 'Escape' && state.activeDrawer) closeDrawers();
+            return;
+          }
+          if (e.key === 'Escape') {
+            if (state.activeDrawer) closeDrawers();
+            else if (state.annotateMode) setAnnotateMode(false);
+            else if (state.overlayOpen) setOverlayVisible(false);
+            return;
+          }
+          if (state.view !== 'reader' || state.activeDrawer) return;
+
+          // 물리 아래키 (볼륨-, PageDown)
+          if (e.key === 'AudioVolumeDown' || e.key === 'VolumeDown' || e.keyCode === 25 || e.key === 'PageDown') {
+            if (state.settings.volumeKeyNav || e.key === 'PageDown') {
+              e.preventDefault();
+              triggerPhysicalKey('down');
+            }
+            return;
+          }
+
+          // 물리 위키 (볼륨+, PageUp)
+          if (e.key === 'AudioVolumeUp' || e.key === 'VolumeUp' || e.keyCode === 24 || e.key === 'PageUp') {
+            if (state.settings.volumeKeyNav || e.key === 'PageUp') {
+              e.preventDefault();
+              triggerPhysicalKey('up');
+            }
+            return;
+          }
+
+          // 방향키 (180° 회전 반영)
+          if (e.key === 'ArrowRight' || e.key === ' ') {
+            e.preventDefault();
+            if (state.settings.rotate180 && e.key === 'ArrowRight') prevPage();
+            else nextPage();
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            if (state.settings.rotate180) nextPage();
+            else prevPage();
+          }
+        });
+
+        window.addEventListener('resize', () => scheduleRelayout(100));
+        window.addEventListener('orientationchange', () => scheduleRelayout(120));
+      }
+
+      /* -------------------------------------------------------------------
+         초기화
+         ------------------------------------------------------------------- */
+      async function init() {
+        try {
+          const s = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+          if (s) state.settings = { ...defaultSettings, ...JSON.parse(s) };
+        } catch (_) {}
+
+        try {
+          const p = localStorage.getItem(STORAGE_KEYS.PROGRESS);
+          if (p) state.progress = JSON.parse(p) || {};
+        } catch (_) {}
+
+        try {
+          const a = localStorage.getItem(STORAGE_KEYS.ANNOTATIONS);
+          if (a) state.annotations = JSON.parse(a) || {};
+        } catch (_) {}
+
+        try {
+          const b = localStorage.getItem(STORAGE_KEYS.BOOKMARKS);
+          if (b) state.bookmarks = JSON.parse(b) || {};
+        } catch (_) {}
+
+        try {
+          state.lastBookId = localStorage.getItem(STORAGE_KEYS.LAST_BOOK) || '';
+        } catch (_) {}
+
+        state.library = await idbGetAllBookMeta();
+
+        applyTypographyAndMargins();
+        syncSettingsUI();
+        bindEvents();
+        showHomeView();
+      }
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+    })();
+  </script>
+</body>
+</html>
